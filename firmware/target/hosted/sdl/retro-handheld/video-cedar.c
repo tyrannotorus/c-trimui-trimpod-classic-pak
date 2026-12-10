@@ -435,7 +435,7 @@ const struct video_decoder *video_cedar_open(const AVStream *st, int64_t frame_u
     memset(&config, 0, sizeof config);
     config.eOutputPixelFormat = PIXEL_FORMAT_NV21;  /* 10-bit comes out 8-bit */
     config.nVbvBufferSize = STREAM_BYTES;
-    /* Left at the default, widths off a multiple of 32 drift green on the Brick. */
+    /* Otherwise widths off a multiple of 32 decode green on the A133. */
     config.nAlignStride = 32;
     config.nDisplayHoldingFrameBufferNum = VIDEO_HELD_FRAMES;
     config.nDecodeSmoothFrameBufferNum = SMOOTH_FRAMES;

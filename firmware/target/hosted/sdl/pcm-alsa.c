@@ -191,13 +191,9 @@ static void sink_unlock(void)
 
 /* --- device parameters (upstream) ----------------------------------------- */
 
-/* The SDK's libasound has no symbol versions, so our references to it are
- * unversioned -- and a versioned libasound (h700: Ubuntu's 1.2.6) binds an
- * unversioned reference to its OLDEST version.  For these three that is the
- * ALSA 0.9 API, which takes the value itself and returns the result: handed a
- * pointer, every request lands on the hardware maximum (192 kHz, 4x speed).
- * Ask for the current API by name; an unversioned libasound (tg5040) answers
- * with its only copy. */
+/* Built against an unversioned libasound, these bind to a versioned one's
+ * OLDEST version: the ALSA 0.9 API, which takes values, not pointers.  Ask for
+ * the current API by name; an unversioned libasound answers with its only copy. */
 typedef int (*rate_near_fn)(snd_pcm_t *, snd_pcm_hw_params_t *,
                             unsigned int *, int *);
 typedef int (*buffer_near_fn)(snd_pcm_t *, snd_pcm_hw_params_t *,
@@ -375,9 +371,8 @@ error:
  *
  * All three routes have stable names that need no cache invalidation:
  *   speaker   $SPEAKER_PCM from the device's .sys file, else "Playback".
- *              tg5040: "Playback" from /etc/asound.conf, which audiomon never
- *              touches.  Measured identical to `default` (4.21 s vs 4.22 s for
- *              a 4.000 s file), so plug -> softvol -> dmix, and no pitch shift.
+ *              tg5040: "Playback" from /etc/asound.conf (dmix, no pitch shift),
+ *              which audiomon never touches.
  *              h700: the codec itself -- its kernel has no SysV IPC, so no
  *              dmix, and its `default` locks 'digital volume' while open.
  *   usb       the card itself, found the way NextUI finds it; see usb_device().

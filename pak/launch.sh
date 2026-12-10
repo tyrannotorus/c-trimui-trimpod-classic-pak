@@ -67,16 +67,11 @@ if [ -f "$SHM" ] && [ "$PLATFORM" = "tg5040" ]; then
 fi
 [ -n "$KEYMON_PIDS" ] && kill -STOP $KEYMON_PIDS 2>/dev/null
 
-# Audio: 'DAC volume' 160/255 is NextUI's own ceiling (libmsettings SetRawVolume
-# never exceeds it), so matching it can't over-drive the little speaker.
-# 'digital volume' is owned by the app while it runs -- trimpod-alsa.c writes
-# it on every volume change, so its loudest end ($DIGITAL_VOLUME_LOUDEST: tg5040
-# 0, h700 63) here is just the baseline.  'Soft Volume Master' is the OS softvol
-# stage, which attenuates in SOFTWARE and would re-create the quiet-passage
-# gating, so pin it wide open.
-# h700 has neither; its baseline is 'lineout volume' at NextUI's ceiling (the
-# max) with the 'SPK'/'LINEOUT' switches on, which NextUI turns off at volume 0.
-# All are snapshotted and restored on exit.
+# Audio baseline, snapshotted and restored on exit.  The app drives 'digital
+# volume' while it runs; this is only its loudest end ($DIGITAL_VOLUME_LOUDEST).
+# 'DAC volume' 160 is NextUI's own ceiling; 'Soft Volume Master' is a software
+# stage, so it stays wide open.  h700 has neither: 'lineout volume' at its max,
+# 'SPK'/'LINEOUT' on (NextUI turns them off at volume 0).
 TRIMPOD_DV="$(amixer sget 'digital volume' 2>/dev/null | sed -n 's/.*Mono: \([0-9][0-9]*\).*/\1/p')"
 if [ "$PLATFORM" = "h700" ]; then
   TRIMPOD_LO="$(amixer sget 'lineout volume' 2>/dev/null | sed -n 's/.*Mono: \([0-9][0-9]*\).*/\1/p')"
