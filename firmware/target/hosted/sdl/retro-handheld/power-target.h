@@ -28,6 +28,7 @@ bool retrohh_usb_host_connected(void);  /* a computer has the USB gadget up */
 /* Trimpod CPU Frequency (Settings -> Power -> CPU). power-target.c is the single
  * owner: defines, persists (cpu_freq.txt) and applies the choice. launch.sh only
  * saves/restores the system's original cpufreq state. */
+int  retrohh_cpu_steps(const int **khz); /* the policy's steps, ascending; count */
 int  retrohh_cpu_get_choice(void);    /* the user's choice in khz (0 = Dynamic) */
 void retrohh_cpu_set_choice(int khz); /* persist and apply (khz<=0 -> Dynamic) */
 void retrohh_cpu_apply_saved(void);   /* apply persisted choice (call at startup) */

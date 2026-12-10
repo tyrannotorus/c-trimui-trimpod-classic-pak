@@ -145,7 +145,7 @@ struct screen screens[NB_SCREENS] =
 {
     {
         .screen_type=SCREEN_MAIN,
-        .lcdwidth=LCD_WIDTH,
+        /* .lcdwidth: set in init(), LCD_WIDTH may be runtime */
         .lcdheight=LCD_HEIGHT,
         .depth=LCD_DEPTH,
         .getnblines=&screen_helper_getnblines,

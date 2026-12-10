@@ -239,15 +239,68 @@ unsigned int power_get_battery_capacity(void)
     return level;
 }
 
-/* Trimpod: CPU frequency control (TrimUI Brick / Allwinner A133).
+/* Trimpod: CPU frequency control over the policy's own steps (A133: 408 MHz to
+ * 2 GHz, H700: 480 MHz to 1.5 GHz).
  * Pins the policy to a single frequency via scaling_min/max_freq. This is a
  * runtime-only change -- launch.sh saves the system cpufreq state and restores
  * it when Trimpod exits, so it never affects the device permanently. */
 #define CPUFREQ_POLICY "/sys/devices/system/cpu/cpufreq/policy0"
 #define CPUFREQ_INT    "/sys/devices/system/cpu/cpufreq/interactive"
 #define CPU_FREQ_FILE  ROCKBOX_DIR "/cpu_freq.txt"
-#define CPU_FREQ_MIN_KHZ  408000   /* idle floor for Dynamic */
-#define CPU_FREQ_MAX_KHZ  2000000  /* A133 top step */
+#define CPU_MAX_STEPS  32
+
+static int cpu_steps[CPU_MAX_STEPS];    /* ascending kHz */
+static int cpu_nsteps;
+
+int retrohh_cpu_steps(const int **khz)
+{
+    static bool read;
+    char buf[512];
+
+    if (!read && sysfs_get_string(CPUFREQ_POLICY "/scaling_available_frequencies",
+                                  buf, sizeof buf))
+    {
+        for (char *p = strtok(buf, " "); p && cpu_nsteps < CPU_MAX_STEPS;
+             p = strtok(NULL, " "))
+        {
+            int f = atoi(p), i = cpu_nsteps++;
+
+            for (; i > 0 && cpu_steps[i - 1] > f; i--)
+                cpu_steps[i] = cpu_steps[i - 1];
+            cpu_steps[i] = f;
+        }
+    }
+    read = true;
+    *khz = cpu_steps;
+    return cpu_nsteps;
+}
+
+/* The fastest step not above khz; the slowest if none is. */
+static int cpu_step_at_most(int khz)
+{
+    const int *steps;
+    int n = retrohh_cpu_steps(&steps), best = n ? steps[0] : 0;
+
+    for (int i = 0; i < n; i++)
+        if (steps[i] <= khz)
+            best = steps[i];
+    return best;
+}
+
+static int cpu_floor(void)
+{
+    const int *steps;
+
+    return retrohh_cpu_steps(&steps) ? steps[0] : 0;
+}
+
+static int cpu_ceiling(void)
+{
+    const int *steps;
+    int n = retrohh_cpu_steps(&steps);
+
+    return n ? steps[n - 1] : 0;
+}
 
 /* This file is the SINGLE owner of the CPU Frequency policy (Settings -> Power
  * -> CPU): the two modes are defined here once, persisted here, and applied here
@@ -257,7 +310,7 @@ unsigned int power_get_battery_capacity(void)
 
 /* "Pinned": LOCK the cores at a single fixed frequency by collapsing the scaling
  * window to one value (scaling_min == scaling_max == khz). The `performance`
- * governor then simply holds scaling_max_freq -- which is khz, not 2 GHz -- so the
+ * governor then simply holds scaling_max_freq -- which is khz, not the top -- so the
  * clock is fixed at the chosen step (no scaling up or down). */
 static void cpu_set_freq(int khz)
 {
@@ -266,22 +319,25 @@ static void cpu_set_freq(int khz)
     char gov[] = "performance";          /* holds scaling_max_freq, = khz here */
     sysfs_set_string(CPUFREQ_POLICY "/scaling_governor", gov);
     /* lower the floor first so min<=max always holds, then pin both to khz */
-    sysfs_set_int(CPUFREQ_POLICY "/scaling_min_freq", CPU_FREQ_MIN_KHZ);
+    sysfs_set_int(CPUFREQ_POLICY "/scaling_min_freq", cpu_floor());
     sysfs_set_int(CPUFREQ_POLICY "/scaling_max_freq", khz);
     sysfs_set_int(CPUFREQ_POLICY "/scaling_min_freq", khz);
 }
 
 /* Trimpod "Dynamic": the tuned `interactive` governor across the full range --
- * idles at 408 MHz (cool) and ramps to 2 GHz only under sustained load. The
+ * idles at the lowest step (cool) and ramps to the top only under sustained load. The
  * interactive tunables are global and reset to defaults whenever the governor is
  * (re)selected, so they are re-applied here every time: hispeed_freq caps the
  * load-jump and above_hispeed_delay slows the climb, so 30fps peak-meter bursts
- * don't spike to 2 GHz while the visualizer/decode still ramp. */
+ * don't spike to the top while the visualizer/decode still ramp. */
 static void cpu_set_dynamic(void)
 {
     char gov[] = "interactive";
-    sysfs_set_int(CPUFREQ_POLICY "/scaling_min_freq", CPU_FREQ_MIN_KHZ);
-    sysfs_set_int(CPUFREQ_POLICY "/scaling_max_freq", CPU_FREQ_MAX_KHZ);
+    if (cpu_ceiling())                   /* 0 would clamp max to the floor */
+    {
+        sysfs_set_int(CPUFREQ_POLICY "/scaling_min_freq", cpu_floor());
+        sysfs_set_int(CPUFREQ_POLICY "/scaling_max_freq", cpu_ceiling());
+    }
     sysfs_set_string(CPUFREQ_POLICY "/scaling_governor", gov);
     /* tunables live under the governor's dir, present only once it is active */
     sysfs_set_int(CPUFREQ_INT "/target_loads", 95);
@@ -297,12 +353,12 @@ static int cpu_choice_khz;
 static unsigned cpu_holds;
 #define CPU_HOLD_VISUALIZER 1   /* Dynamic: a low pin can't keep up with projectM */
 #define CPU_HOLD_COPY       2   /* pinned, and wins: see usb_copy_track() */
-#define CPU_COPY_KHZ        1800000
+#define CPU_COPY_KHZ        1800000 /* or the fastest step below it */
 
 static void cpu_apply(void)
 {
     if (cpu_holds & CPU_HOLD_COPY)
-        cpu_set_freq(CPU_COPY_KHZ);
+        cpu_set_freq(cpu_step_at_most(CPU_COPY_KHZ));
     else if ((cpu_holds & CPU_HOLD_VISUALIZER) || cpu_choice_khz <= 0)
         cpu_set_dynamic();
     else
@@ -377,9 +433,10 @@ void retrohh_cpu_apply_saved(void)
 }
 
 /* ---- Trimpod: Charge Limit (Settings -> Power) --------------------------- *
- * Caps charging at a target % by toggling the AXP2202 charger-enable bit
- * (regmap reg 0x19 bit 1) -- the same mechanism as the standalone Battery Care
- * app, but in-process (no daemon) and only while Trimpod runs. A 60s poll
+ * Caps charging at a target % by toggling the AXP2202 charger-enable bit (reg
+ * 0x19 bit 1, via axp_reg: the regmap debugfs file is read-only on H700) -- the
+ * same mechanism as the standalone Battery Care app, but in-process (no daemon)
+ * and only while Trimpod runs. A 60s poll
  * thread does the read-modify-write with 5% hysteresis. launch.sh re-enables
  * the charger on exit (unless the daemon is running) so quitting never leaves
  * charging capped -- even on SIGKILL, which the in-app path can't catch.
@@ -390,11 +447,11 @@ void retrohh_cpu_apply_saved(void)
  *
  * Every fs access is checked and the register is only ever written from a value
  * derived from a *successful* read, so any failure is a true no-op. */
-#define BATT_REGS         "/sys/kernel/debug/regmap/6-0034/registers"
 #define BATT_CAP_FILE     "/sys/class/power_supply/axp2202-battery/capacity"
 #define BATT_USB_FILE     "/sys/class/power_supply/axp2202-usb/online"
 #define BATT_TARGET_FILE  ROCKBOX_DIR "/charge_limit.txt"
 #define BATT_DAEMON_PID   "/tmp/battery-care-daemon.pid"
+#define BATT_AXP_REG      "/sys/class/axp/axp_reg"  /* "0xRR" selects, "0xRRVV" writes */
 #define BATT_CHARGER_BIT  0x02   /* reg 0x19 bit 1 = charger enable */
 #define BATT_HYST         5      /* re-enable when cap <= target - HYST */
 #define BATT_OFF          100    /* target == 100 -> no cap (shown "100%") */
@@ -449,28 +506,33 @@ static bool batt_daemon_running(void)
     return strstr(buf, "battery-care-daemon") != NULL;
 }
 
+static bool batt_axp_write(unsigned v)
+{
+    FILE *f = fopen(BATT_AXP_REG, "we");
+    if (!f)
+        return false;
+    bool ok = fprintf(f, "0x%x\n", v) > 0;
+    return fclose(f) == 0 && ok;
+}
+
 /* reg 0x19 as an int, or -1 on any failure (so callers never write a value
  * derived from a bad read). */
 static int batt_read_reg19(void)
 {
-    FILE *f = fopen(BATT_REGS, "re");
+    if (!batt_axp_write(0x19))
+        return -1;
+    FILE *f = fopen(BATT_AXP_REG, "re");
     if (!f)
         return -1;
-    char line[64];
-    int v = -1;
-    while (fgets(line, sizeof line, f))
-        if (strncmp(line, "19:", 3) == 0) { v = (int)strtol(line + 3, NULL, 16); break; }
+    unsigned reg, val;
+    bool ok = fscanf(f, "REG[%x]=%x", &reg, &val) == 2 && reg == 0x19;
     fclose(f);
-    return v;
+    return ok ? (int)(val & 0xff) : -1;
 }
 
-static void batt_write_reg19(int v)
+static bool batt_write_reg19(int v)
 {
-    FILE *f = fopen(BATT_REGS, "we");
-    if (!f)
-        return;
-    fprintf(f, "19 %02x\n", v & 0xff);
-    fclose(f);
+    return batt_axp_write(0x1900 | (v & 0xff));
 }
 
 /* Always safe to call: ensure the charger bit is set (charging enabled). */
@@ -550,8 +612,10 @@ void retrohh_charge_limit_init(void)
         return;                      /* never start the loop -- daemon owns it */
     }
 
-    /* Need a root-writable regmap + readable capacity, or the feature can't run. */
-    if (access(BATT_REGS, W_OK) != 0 || access(BATT_CAP_FILE, R_OK) != 0)
+    /* Needs the battery level and a register that takes writes (root passes
+     * access(W_OK) regardless, so write its own value back). */
+    int reg = batt_read_reg19();
+    if (reg < 0 || !batt_write_reg19(reg) || access(BATT_CAP_FILE, R_OK) != 0)
     {
         batt_available = false;
         return;

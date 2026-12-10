@@ -316,17 +316,6 @@ void sys_handle_argv(int argc, char *argv[])
                 background = false;
                 printf("Disabling background image.\n");
             }
-#if SDL_MAJOR_VERSION > 1
-            else if (!strcmp("--zoom", argv[x]))
-            {
-                x++;
-                if(x < argc)
-                    display_zoom=atof(argv[x]);
-                else
-                    display_zoom = 2;
-                printf("Window zoom is %f\n", display_zoom);
-            }
-#endif
             else if (!strcmp("--alarm", argv[x]))
             {
                 sim_alarm_wakeup = true;
@@ -366,7 +355,6 @@ void sys_handle_argv(int argc, char *argv[])
                 printf("Arguments:\n");
                 printf("  --debugwps \t Print advanced WPS debug info\n");
                 printf("  --nobackground \t Disable the background image\n");
-                printf("  --zoom [VAL]\t Window zoom (will disable backgrounds)\n");
                 printf("  --alarm \t Simulate a wake-up on alarm\n");
                 printf("  --root [DIR]\t Set root directory\n");
                 printf("  --mapping \t Output coordinates and radius for mapping backgrounds\n");
@@ -375,9 +363,4 @@ void sys_handle_argv(int argc, char *argv[])
             }
         }
     }
-#if SDL_MAJOR_VERSION > 1
-    if (display_zoom != 1) {
-        background = false;
-    }
-#endif
 }

@@ -1,10 +1,10 @@
 /***************************************************************************
  * Trimpod: full-screen video playback.
  *
- * The stock hardware player draws on a display layer below the app window (see
- * video-target.c).  This page clears the window so the video shows through, and
- * draws the Now Playing panels in a strip at the bottom when there's something
- * to show: progress after any control, volume after the rocker.
+ * The video plays on a display layer over the app window (video-target.c).
+ * This page draws the Now Playing panels in a strip at the bottom, which the
+ * picture then stays clear of, when there's something to show: progress after
+ * any control, volume after the rocker.
  *
  *   A            = play / pause (pausing shows the overlay)
  *   D-pad <- ->  = back / ahead 10 s (hold to keep going)
@@ -50,12 +50,12 @@ extern void retrohh_cpu_release_dynamic(void);
 #define STRIP_ROWS   (LCD_HEIGHT - STRIP_TOP)
 #define BAR_X        20
 #define BAR_Y        192
-#define BAR_W        280
+#define BAR_W        (LCD_WIDTH - 2 * BAR_X)
 #define BAR_H        14
 #define TEXT_Y       210
 #define TEXT_H       25
 #define BAR_BMP_DIR  ROCKBOX_DIR "/wps/1ST_GEN_REMIX"
-#define BAR_BMP_BYTES (BAR_W * BAR_H * 4 + 64)
+#define BAR_BMP_BYTES (280 * BAR_H * 4 + 64)   /* pb.bmp, pb_back.bmp */
 
 #define SEEK_STEP_MS        10000
 #define SEEK_END_MARGIN_MS  1000
@@ -70,8 +70,7 @@ extern void retrohh_cpu_release_dynamic(void);
 #define ASPECT_LABEL_TICKS  (2 * HZ)
 #define POLL_TICKS          (HZ / 2)
 #define ACTION_WAIT_TICKS   (HZ / 10)
-/* Polls without movement near the end before the file counts as finished. */
-#define END_STALL_POLLS     6
+/* Stopping this close to the end starts over next time. */
 #define END_MARGIN_MS       2000
 
 /* Per-video resume points: "<ms> <path>", oldest first.  Written to a temporary
@@ -83,9 +82,6 @@ extern void retrohh_cpu_release_dynamic(void);
 #define RESUME_MIN_MS       5000
 /* Saved while watching too, in case the battery dies. */
 #define RESUME_SAVE_TICKS   (60 * HZ)
-/* The picture stays hidden until the resume seek lands, for at most this long.
- * It lands on a keyframe before the target, so half way counts. */
-#define REVEAL_WAIT_TICKS   (4 * HZ)
 
 enum overlay_panel { PANEL_NONE, PANEL_PROGRESS, PANEL_VOLUME };
 
@@ -99,11 +95,7 @@ static struct
     long seek_send_tick;
     long ignore_report_until;
     bool paused;
-    bool reported;              /* the player has told us anything yet */
-    bool revealed;              /* the window has stopped hiding the video */
-    long reveal_by;
-    int  stalled_polls;
-    int  last_reported_ms;
+    bool reported;              /* the first picture is up */
     long progress_until, volume_until, aspect_label_until;
     int  last_volume;
     enum overlay_panel shown;
@@ -261,7 +253,7 @@ static void draw_bar(struct screen *display, int value, int max)
     panel_viewport(display, BAR_X, BAR_Y, BAR_W, BAR_H);
     if (have_bar_bitmaps)
     {
-        display->bmp_part(&bar_track, 0, 0, 0, 0, BAR_W, BAR_H);
+        gui_bitmap_bar_part(display, &bar_track, BAR_W, 0, 0, 0, 0, BAR_W, BAR_H);
         gui_bitmap_scrollbar_draw(display, &bar_fill, 0, 0, BAR_W, BAR_H,
                                   max, 0, value, HORIZONTAL | DONT_CLEAR_EXCESS);
     }
@@ -324,6 +316,7 @@ static void draw_volume(struct screen *display)
 /* Redraws only on a visible change: every present costs power. */
 static void overlay_update(void)
 {
+    struct screen *display = &screens[SCREEN_MAIN];
     enum overlay_panel panel = PANEL_NONE;
     int seconds = display_position() / 1000;
     bool aspect_label_on = TIME_BEFORE(current_tick, v.aspect_label_until);
@@ -348,19 +341,16 @@ static void overlay_update(void)
     v.drawn_once = true;
 
     retrohh_video_set_overlay(true, panel == PANEL_NONE ? 0 : STRIP_ROWS);
-    if (panel != PANEL_NONE)
-    {
-        struct screen *display = &screens[SCREEN_MAIN];
-
-        panel_viewport(display, 0, STRIP_TOP, LCD_WIDTH, STRIP_ROWS);
-        display->clear_viewport();
-        if (panel == PANEL_VOLUME)
-            draw_volume(display);
-        else
-            draw_progress(display);
-        display->set_viewport(NULL);
-    }
-    screens[SCREEN_MAIN].update();
+    panel_viewport(display, 0, STRIP_TOP, LCD_WIDTH, STRIP_ROWS);
+    if (panel == PANEL_NONE)
+        display->set_background(LCD_BLACK);     /* bars beside the picture show it */
+    display->clear_viewport();
+    if (panel == PANEL_VOLUME)
+        draw_volume(display);
+    else if (panel == PANEL_PROGRESS)
+        draw_progress(display);
+    display->set_viewport(NULL);
+    display->update();
 }
 
 static void show_progress(void)
@@ -389,7 +379,6 @@ static void send_queued_seek(void)
     retrohh_video_seek(v.seek_target_ms);
     v.position_ms = v.seek_target_ms;
     v.seek_target_ms = -1;
-    v.stalled_polls = 0;
     v.ignore_report_until = current_tick + SEEK_REPORT_TICKS;
 }
 
@@ -436,8 +425,7 @@ static void pause_and_save(void)
         resume_save(display_position(), v.duration_ms);
 }
 
-/* Opaque black, overlay included: the video layer below can't show until the
- * window goes clear. */
+/* Black, with the picture off. */
 static void hide_video(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -449,8 +437,7 @@ static void hide_video(void)
     display->update();
 }
 
-/* Behind an opaque window, which clears once the picture is where it should
- * be. */
+/* Hidden until the first picture is up. */
 static bool start_player(const char *path, int start_ms)
 {
     hide_video();
@@ -458,8 +445,6 @@ static bool start_player(const char *path, int start_ms)
         return false;
     v.position_ms = start_ms;
     v.seek_target_ms = -1;
-    v.reveal_by = current_tick + REVEAL_WAIT_TICKS;
-    v.ignore_report_until = start_ms ? v.reveal_by : current_tick;
     return true;
 }
 
@@ -482,27 +467,9 @@ static bool poll_player(void)
         v.reported = true;
         retrohh_video_set_aspect(&info, aspect);
     }
-    if (position >= resume_start_ms / 2 || !TIME_BEFORE(current_tick, v.reveal_by))
-        v.revealed = true;
-    if (TIME_BEFORE(current_tick, v.ignore_report_until))
-        return true;
-    v.position_ms = position;
-
-    if (v.paused)
-        return true;
-    if (!playing)
-        return false;
-    /* The player can sit on the last frame without saying it finished. */
-    if (duration > 0 && position >= duration - END_MARGIN_MS &&
-        position == v.last_reported_ms)
-    {
-        if (++v.stalled_polls >= END_STALL_POLLS)
-            return false;
-    }
-    else
-        v.stalled_polls = 0;
-    v.last_reported_ms = position;
-    return true;
+    if (!TIME_BEFORE(current_tick, v.ignore_report_until))
+        v.position_ms = position;
+    return v.paused || playing;
 }
 
 static void run_session(void)
@@ -589,23 +556,23 @@ static void run_session(void)
         {
             if (!poll_player())
                 return;
-            next_poll = current_tick + (v.revealed ? POLL_TICKS : 0);
+            next_poll = current_tick + (v.reported ? POLL_TICKS : 0);
             if (v.reported && !TIME_BEFORE(current_tick, resume_next_save))
             {
                 resume_next_save = current_tick + RESUME_SAVE_TICKS;
                 resume_save(display_position(), v.duration_ms);
             }
         }
-        if (v.revealed)
+        if (v.reported)
             overlay_update();
     }
 }
 
 void trimpod_video_play(const char *path)
 {
-    if (retrohh_video_probe(path, &info) && info.hevc)
+    if (!retrohh_video_probe(path, &info))
     {
-        splash(2 * HZ, ID2P(LANG_TRIMPOD_VIDEO_HEVC));
+        splash(2 * HZ, ID2P(LANG_TRIMPOD_VIDEO_FAILED));
         return;
     }
 

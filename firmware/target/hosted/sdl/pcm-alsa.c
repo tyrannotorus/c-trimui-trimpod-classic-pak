@@ -52,8 +52,10 @@
  *    The speaker stays open: closing the codec powers it down, and powering up
  *    buzzes. */
 
+#define _GNU_SOURCE                 /* dlvsym */
 #include "autoconf.h"
 
+#include <dlfcn.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -189,11 +191,48 @@ static void sink_unlock(void)
 
 /* --- device parameters (upstream) ----------------------------------------- */
 
+/* Built against an unversioned libasound, these bind to a versioned one's
+ * OLDEST version: the ALSA 0.9 API, which takes values, not pointers.  Ask for
+ * the current API by name; an unversioned libasound answers with its only copy. */
+typedef int (*rate_near_fn)(snd_pcm_t *, snd_pcm_hw_params_t *,
+                            unsigned int *, int *);
+typedef int (*buffer_near_fn)(snd_pcm_t *, snd_pcm_hw_params_t *,
+                              snd_pcm_uframes_t *);
+typedef int (*period_near_fn)(snd_pcm_t *, snd_pcm_hw_params_t *,
+                              snd_pcm_uframes_t *, int *);
+static rate_near_fn   set_rate_near;
+static buffer_near_fn set_buffer_near;
+static period_near_fn set_period_near;
+
+static void *alsa_current(const char *name)
+{
+    void *fn = dlvsym(RTLD_DEFAULT, name, "ALSA_0.9.0rc4");
+
+    return fn ? fn : dlsym(RTLD_DEFAULT, name);
+}
+
+static bool resolve_near_api(void)
+{
+    if (!set_rate_near)
+    {
+        set_rate_near   = (rate_near_fn)alsa_current("snd_pcm_hw_params_set_rate_near");
+        set_buffer_near = (buffer_near_fn)alsa_current("snd_pcm_hw_params_set_buffer_size_near");
+        set_period_near = (period_near_fn)alsa_current("snd_pcm_hw_params_set_period_size_near");
+    }
+    return set_rate_near && set_buffer_near && set_period_near;
+}
+
 static int set_hwparams(snd_pcm_t *pcm, unsigned long sampr)
 {
     snd_pcm_hw_params_t *params;
     unsigned int srate;
     int err;
+
+    if (!resolve_near_api())
+    {
+        fprintf(stderr, "pcm: libasound lacks the hw_params near API\n");
+        return -ENOSYS;
+    }
 
     snd_pcm_hw_params_malloc(&params);
 
@@ -211,33 +250,33 @@ static int set_hwparams(snd_pcm_t *pcm, unsigned long sampr)
     err = snd_pcm_hw_params_any(pcm, params);
     if (err < 0)
     {
-        logf("Broken configuration for playback: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Broken configuration for playback: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_hw_params_set_access(pcm, params,
                                        SND_PCM_ACCESS_RW_INTERLEAVED);
     if (err < 0)
     {
-        logf("Access type not available for playback: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Access type not available for playback: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_hw_params_set_format(pcm, params, format);
     if (err < 0)
     {
-        logf("Sample format not available for playback: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Sample format not available for playback: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_hw_params_set_channels(pcm, params, channels);
     if (err < 0)
     {
-        logf("Channel count not available for playback: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Channel count not available for playback: %s\n", snd_strerror(err));
         goto error;
     }
     srate = sampr;
-    err = snd_pcm_hw_params_set_rate_near(pcm, params, &srate, 0);
+    err = set_rate_near(pcm, params, &srate, 0);
     if (err < 0)
     {
-        logf("Rate %luHz not available for playback: %s", sampr, snd_strerror(err));
+        fprintf(stderr, "pcm: Rate %luHz not available for playback: %s\n", sampr, snd_strerror(err));
         goto error;
     }
     real_sample_rate = srate;
@@ -245,22 +284,22 @@ static int set_hwparams(snd_pcm_t *pcm, unsigned long sampr)
      * playback ends up pitched.  Through `default` it never trips. */
     if (real_sample_rate != sampr)
     {
-        logf("Rate doesn't match (requested %luHz, got %dHz)", sampr,
+        fprintf(stderr, "pcm: Rate doesn't match (requested %luHz, got %dHz)\n", sampr,
              real_sample_rate);
         err = -EINVAL;
         goto error;
     }
 
-    err = snd_pcm_hw_params_set_buffer_size_near(pcm, params, &buffer_size);
+    err = set_buffer_near(pcm, params, &buffer_size);
     if (err < 0)
     {
-        logf("Unable to set buffer size %ld: %s", buffer_size, snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set buffer size %ld: %s\n", buffer_size, snd_strerror(err));
         goto error;
     }
-    err = snd_pcm_hw_params_set_period_size_near(pcm, params, &period_size, NULL);
+    err = set_period_near(pcm, params, &period_size, NULL);
     if (err < 0)
     {
-        logf("Unable to set period size %ld: %s", period_size, snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set period size %ld: %s\n", period_size, snd_strerror(err));
         goto error;
     }
 
@@ -271,7 +310,7 @@ static int set_hwparams(snd_pcm_t *pcm, unsigned long sampr)
     err = snd_pcm_hw_params(pcm, params);
     if (err < 0)
     {
-        logf("Unable to set hw params: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set hw params: %s\n", snd_strerror(err));
         goto error;
     }
 
@@ -291,25 +330,25 @@ static int set_swparams(snd_pcm_t *pcm)
     err = snd_pcm_sw_params_current(pcm, swparams);
     if (err < 0)
     {
-        logf("Unable to determine current swparams: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to determine current swparams: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_sw_params_set_start_threshold(pcm, swparams, buffer_size / 2);
     if (err < 0)
     {
-        logf("Unable to set start threshold: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set start threshold: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_sw_params_set_avail_min(pcm, swparams, period_size);
     if (err < 0)
     {
-        logf("Unable to set avail min: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set avail min: %s\n", snd_strerror(err));
         goto error;
     }
     err = snd_pcm_sw_params(pcm, swparams);
     if (err < 0)
     {
-        logf("Unable to set sw params: %s", snd_strerror(err));
+        fprintf(stderr, "pcm: Unable to set sw params: %s\n", snd_strerror(err));
         goto error;
     }
 
@@ -331,9 +370,11 @@ error:
  * caught in trimpod.log switching the speaker off.
  *
  * All three routes have stable names that need no cache invalidation:
- *   speaker   "Playback" -- /etc/asound.conf, which audiomon never touches.
- *              Measured identical to `default` (4.21 s vs 4.22 s for a 4.000 s
- *              file), so plug -> softvol -> dmix, and no pitch shift.
+ *   speaker   $SPEAKER_PCM from the device's .sys file, else "Playback".
+ *              tg5040: "Playback" from /etc/asound.conf (dmix, no pitch shift),
+ *              which audiomon never touches.
+ *              h700: the codec itself -- its kernel has no SysV IPC, so no
+ *              dmix, and its `default` locks 'digital volume' while open.
  *   usb       the card itself, found the way NextUI finds it; see usb_device().
  *   bluetooth the address audiomon just wrote into ~/.asoundrc, read as plain
  *              text rather than through alsa-lib's cached view of it. */
@@ -471,7 +512,7 @@ static bool dev_open(void)
         name = usb;
         route = TRIMPOD_SINK_USB;
     }
-    else
+    else if (!(name = getenv("SPEAKER_PCM")))
         name = "Playback";
 
     /* Serialises against the volume driver's mixer opens: both rebuild

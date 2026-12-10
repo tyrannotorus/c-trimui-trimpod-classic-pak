@@ -59,7 +59,6 @@ void sdl_sys_quit(void);
 
 extern bool background;  /* True if the background image is enabled */
 extern bool showremote;
-extern double display_zoom;
 extern long start_tick;
 
 #endif /* _SYSTEM_SDL_H_ */

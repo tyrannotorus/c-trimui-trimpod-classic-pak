@@ -23,7 +23,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>          /* snprintf for the Charge Limit value label */
+#include <stdio.h>          /* snprintf for the value labels */
 #include "config.h"
 #include "lang.h"
 #include "settings.h"
@@ -114,8 +114,9 @@ static void trimpod_theme_apply(int idx)
     settings_save();               /* self-persisting: no page-close hook needed */
 }
 
-/* CPU Frequency: inline selector over the A133's cpufreq steps; applied and
+/* CPU Frequency: inline selector over the policy's cpufreq steps; applied and
  * persisted live (power-target.c owns cpu_freq.txt). */
+extern int  retrohh_cpu_steps(const int **khz); /* ascending kHz; count */
 extern int  retrohh_cpu_get_choice(void);       /* kHz; 0 = Dynamic */
 extern void retrohh_cpu_set_choice(int khz);    /* persistence lives in power-target.c */
 
@@ -125,47 +126,42 @@ extern bool retrohh_charge_limit_hidden(void);
 extern int  retrohh_charge_limit_get_target(void);
 extern void retrohh_charge_limit_cycle(int dir);
 
-static const int trimpod_cpu_freqs[] = {
-    408000, 600000, 816000, 1008000, 1200000, 1416000, 1608000, 1800000, 2000000
-};
-/* Display labels (MHz) paired 1:1 with trimpod_cpu_freqs (kHz). */
-static const char *const trimpod_cpu_labels[] = {
-    "408 MHz", "600 MHz", "816 MHz", "1008 MHz", "1200 MHz",
-    "1416 MHz", "1608 MHz", "1800 MHz", "2000 MHz"
-};
-#define TRIMPOD_CPU_NFREQS \
-    ((int)(sizeof(trimpod_cpu_freqs)/sizeof(trimpod_cpu_freqs[0])))
-
-static int trimpod_cpu_nearest_index(int khz)
+/* Index of the first step at or above khz (the top one if none is). */
+static int trimpod_cpu_nearest_index(const int *steps, int n, int khz)
 {
-    int idx = TRIMPOD_CPU_NFREQS - 1;
-    for (int i = 0; i < TRIMPOD_CPU_NFREQS; i++)
-        if (trimpod_cpu_freqs[i] >= khz) { idx = i; break; }
+    int idx = n - 1;
+    for (int i = 0; i < n; i++)
+        if (steps[i] >= khz) { idx = i; break; }
     return idx;
 }
 
 /* ---- do_menu inline value-row callbacks (struct menu_value_cb) ----------- *
- * get() returns the current label (static strings, so no copy), cycle() steps
- * the value and applies + persists it live.  Stateless -- the current index is
- * derived from the saved choice / bg_color each call. */
+ * get() returns the current label, cycle() steps the value and applies +
+ * persists it live.  Stateless -- the current index is derived from the saved
+ * choice / bg_color each call. */
 static const char *tp_cpu_value_get(void *ctx, char *buf, int len)
 {
-    (void)ctx; (void)buf; (void)len;
+    (void)ctx;
+    const int *steps;
+    int n = retrohh_cpu_steps(&steps);
     int khz = retrohh_cpu_get_choice();
-    if (khz <= 0)
+    if (khz <= 0 || n == 0)
         return "Dynamic";
-    return trimpod_cpu_labels[trimpod_cpu_nearest_index(khz)];
+    snprintf(buf, len, "%d MHz", steps[trimpod_cpu_nearest_index(steps, n, khz)] / 1000);
+    return buf;
 }
 static void tp_cpu_value_cycle(void *ctx, int dir)
 {
     (void)ctx;
-    /* Virtual list: index 0 = "Dynamic" (first), 1..N = the fixed steps. */
+    const int *steps;
+    int n = retrohh_cpu_steps(&steps);
+    /* Virtual list: index 0 = "Dynamic" (first), 1..n = the fixed steps. */
     int khz = retrohh_cpu_get_choice();
-    int vidx = khz <= 0 ? 0 : trimpod_cpu_nearest_index(khz) + 1;
+    int vidx = khz <= 0 ? 0 : trimpod_cpu_nearest_index(steps, n, khz) + 1;
     vidx += (dir < 0 ? -1 : 1);
     if (vidx < 0) vidx = 0;
-    if (vidx > TRIMPOD_CPU_NFREQS) vidx = TRIMPOD_CPU_NFREQS;
-    retrohh_cpu_set_choice(vidx == 0 ? 0 : trimpod_cpu_freqs[vidx - 1]);
+    if (vidx > n) vidx = n;
+    retrohh_cpu_set_choice(vidx == 0 ? 0 : steps[vidx - 1]);
 }
 static const struct menu_value_cb trimpod_cpu_value =
     { tp_cpu_value_get, tp_cpu_value_cycle, NULL };

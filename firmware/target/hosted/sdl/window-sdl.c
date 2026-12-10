@@ -27,8 +27,8 @@
 
 /* Trimpod renders through an OpenGL ES 2/3 context (not an SDL_Renderer) so the
  * Milkdrop visualizer (projectM) can draw into the same window. In normal UI
- * mode we upload the 320x240 LCD surface to a texture and draw it as a
- * full-window quad (nearest-filtered 3.2x upscale). */
+ * mode we upload the LCD surface to a texture and draw it as a full-window
+ * quad (nearest-filtered upscale). */
 #include <GLES2/gl2.h>
 
 extern SDL_Surface *lcd_surface;
@@ -40,7 +40,7 @@ SDL_mutex *window_mutex;
 SDL_Window   *sdlWindow;
 
 static bool window_adjustment_needed;
-double display_zoom = 1;
+int lcd_runtime_width = LCD_MIN_WIDTH;
 
 /* When the Milkdrop visualizer is running it owns the GL context and the window;
  * suppress the normal LCD presentation so other Rockbox threads' lcd_update()
@@ -51,11 +51,6 @@ static SDL_GLContext gl_ctx = NULL;
 static GLuint gl_lcd_tex = 0, gl_prog = 0, gl_vbo = 0;
 static GLint  gl_u_fade = -1;
 static int gl_tex_w = 0, gl_tex_h = 0; /* size gl_lcd_tex is currently allocated for */
-
-/* A video plays on the display layer below this window: everything is
- * transparent except the bottom video_overlay_rows LCD rows. */
-static bool video_through = false;
-static int  video_overlay_rows = 0;
 
 static const char *gl_vs_src =
     "attribute vec2 a_pos;\n"
@@ -144,19 +139,8 @@ static void gl_present_lcd_fade(SDL_Surface *src, float fade)
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);   /* projectM may leave these on */
     glDisable(GL_BLEND);
-    glClearColor(0.f, 0.f, 0.f, video_through ? 0.f : 1.f);
+    glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
-
-    if (video_through)
-    {
-        if (!video_overlay_rows)
-        {
-            SDL_GL_SwapWindow(sdlWindow);
-            return;
-        }
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(0, 0, w, video_overlay_rows * h / src->h);
-    }
 
     glUseProgram(gl_prog);
     glUniform1f(gl_u_fade, fade);
@@ -187,15 +171,8 @@ static void gl_present_lcd_fade(SDL_Surface *src, float fade)
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat),
                           (void *)(2 * sizeof(GLfloat)));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glDisable(GL_SCISSOR_TEST);
 
     SDL_GL_SwapWindow(sdlWindow);
-}
-
-void sdl_gl_set_video_through(bool on, int overlay_rows)
-{
-    video_through = on;
-    video_overlay_rows = overlay_rows;
 }
 
 /* Present the current LCD framebuffer faded toward black (1=normal, 0=black) and
@@ -236,20 +213,9 @@ void sdl_window_render(void)
 
 bool sdl_window_adjust(void)
 {
-    int w, h;
-
     if (!window_adjustment_needed)
         return false;
     window_adjustment_needed = false;
-
-    get_window_dimensions(&w, &h);
-
-    if (!(SDL_GetWindowFlags(sdlWindow) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN))
-        && display_zoom)
-    {
-        SDL_SetWindowSize(sdlWindow, display_zoom * w, display_zoom * h);
-    }
-    display_zoom = 0;
     sdl_window_render();
     return true;
 }
@@ -270,13 +236,21 @@ void sdl_window_setup(void)
     int width, height;
     int depth = LCD_DEPTH < 8 ? 16 : LCD_DEPTH;
     Uint32 flags = SDL_WINDOW_ALLOW_HIGHDPI;
-
-    if (display_zoom == 1)
-        flags |= SDL_WINDOW_RESIZABLE;
+    SDL_DisplayMode mode;
+    double zoom;
 
     /* No window-background bitmap on this target: the LCD fills the window.
      * (`background` defaults to true, so it must be cleared here.) */
     background = false;
+
+    /* LCD_HEIGHT rows scaled to the panel's short side; the width follows
+     * the panel's shape, so the picture fills it without stretching. */
+    if (SDL_GetCurrentDisplayMode(0, &mode) != 0)
+        panicf("%s", SDL_GetError());
+    zoom = (double)MIN(mode.w, mode.h) / LCD_HEIGHT;
+    lcd_runtime_width = MAX(LCD_MIN_WIDTH, MIN(LCD_MAX_WIDTH, (int)(mode.w / zoom)));
+    printf("panel %dx%d: LCD %dx%d at zoom %.2f\n",
+           mode.w, mode.h, LCD_WIDTH, LCD_HEIGHT, zoom);
 
     get_window_dimensions(&width, &height);
 
@@ -285,12 +259,11 @@ void sdl_window_setup(void)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);   /* video shows through alpha 0 */
     flags |= SDL_WINDOW_OPENGL;
 
     if ((sdlWindow = SDL_CreateWindow(UI_TITLE, SDL_WINDOWPOS_CENTERED,
-                                   SDL_WINDOWPOS_CENTERED, width * display_zoom,
-                                   height * display_zoom , flags)) == NULL)
+                                   SDL_WINDOWPOS_CENTERED, width * zoom,
+                                   height * zoom, flags)) == NULL)
         panicf("%s", SDL_GetError());
     if ((gl_ctx = SDL_GL_CreateContext(sdlWindow)) == NULL)
         panicf("SDL_GL_CreateContext: %s", SDL_GetError());
@@ -304,6 +277,5 @@ void sdl_window_setup(void)
                                                 depth, 0, 0, 0, 0)) == NULL)
         panicf("%s", SDL_GetError());
 
-    display_zoom = 0; /* reset to 0 unless/until user requests a scale level change */
     window_mutex = SDL_CreateMutex();
 }

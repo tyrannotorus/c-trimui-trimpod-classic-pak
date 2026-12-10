@@ -63,9 +63,10 @@ cp "$ROOT/build-trimpod/umtprd/umtprd" "$PAK/trimpod/umtprd"
 cp "$ROOT/lib/umtprd/LICENSE" "$PAK/licenses/umtprd_gplv3.txt"
 chmod +x "$PAK/launch.sh" "$PAK/trimpod/trimpod" "$PAK/trimpod/umtprd"
 
-echo ">> Injecting stock video player plugins (AC-3, DivX, sound to Trimpod; source in lib/tplayer_plugins)"
+echo ">> Injecting the video decoders (Allwinner libraries from the SDK; FFmpeg is linked in)"
 mkdir -p "$PAK/trimpod/video"
-cp "$ROOT"/build-trimpod/tplayer_plugins/*.so "$PAK/trimpod/video/"
+cp "$ROOT"/build-trimpod/cedar/*.so "$PAK/trimpod/video/"
+cp "$ROOT/build-ffmpeg/install/COPYING.LGPLv2.1" "$PAK/licenses/ffmpeg_lgplv2.1.txt"
 
 echo ">> Packaging the Pak Store release asset (dist/Trimpod.pak.zip)"
 # NextUI Pak Store: the zip's ROOT must be the contents of the .pak directory

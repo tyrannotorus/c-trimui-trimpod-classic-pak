@@ -30,6 +30,10 @@ docker run --rm \
   --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$ROOT":/build -w /build "$IMG" bash -lc "
   set -e
+  # FFmpeg for the video player, from the signed tarball in lib/ffmpeg.
+  sh lib/ffmpeg/build.sh /build/build-ffmpeg
+  # The app's link doesn't track FFmpeg's libraries: relink when they change.
+  if [ build-ffmpeg/install/.stamp -nt $BUILD_DIR/trimpod ]; then rm -f $BUILD_DIR/trimpod; fi
   # /usr/local/bin (our sdl2-config wrapper, baked into the image) must win over
   # the sysroot's broken sdl2-config, so do NOT prepend \$SYSROOT/usr/bin here.
   if [ $CLEAN -eq 1 ] || [ ! -f $BUILD_DIR/Makefile ]; then
@@ -48,9 +52,13 @@ docker run --rm \
   mkdir -p $BUILD_DIR/umtprd
   cp -a lib/umtprd/. $BUILD_DIR/umtprd/
   make -C $BUILD_DIR/umtprd -j$JOBS CC=\${CROSS_COMPILE}gcc umtprd
-  # Plugins for TrimUI's stock video player, built from lib/tplayer_plugins.
-  mkdir -p $BUILD_DIR/tplayer_plugins
-  make -C lib/tplayer_plugins -j$JOBS CC=\${CROSS_COMPILE}gcc OUT=/build/$BUILD_DIR/tplayer_plugins
+  # The Allwinner video decoder libraries from the SDK, loaded by video-cedar.c.
+  rm -rf $BUILD_DIR/cedar && mkdir -p $BUILD_DIR/cedar
+  for lib in libcdc_base libVE libMemAdapter libvideoengine libscaledown libfbm \\
+             libsbm libaftertreatment libvdecoder libawh264 libawh265 \\
+             libawmpeg4base libawmpeg4normal libawmpeg2; do
+    cp -L \$SYSROOT/usr/lib/\$lib.so $BUILD_DIR/cedar/
+  done
 "
 
 echo ">> Done. Binary: $BUILD_DIR/trimpod (runtime zip: $BUILD_DIR/trimpod-full.zip)"

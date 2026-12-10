@@ -107,7 +107,7 @@ STOP
     $str = <<STOP
 \#include "config.h"
 Height: LCD_HEIGHT
-Width: LCD_WIDTH
+Width: LCD_MAX_WIDTH
 Depth: LCD_DEPTH
 STOP
 ;

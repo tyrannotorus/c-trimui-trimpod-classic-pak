@@ -883,7 +883,10 @@ rhhconf () {
     # -lstdc++fs: GCC 8.3's std::filesystem (used by projectM's FileScanner)
     # lives in a separate static library.
     pmlibs="$rootdir/lib/projectm/lib/libprojectM-4.a $rootdir/lib/projectm/lib/libprojectM_eval.a -lGLESv2 -lEGL -lstdc++ -lstdc++fs"
-    LDOPTS="-lm -ldl -L/usr/lib -lSDL2 -lpthread $pmlibs"
+    # Video: the vendored FFmpeg (lib/ffmpeg/build.sh), static.
+    ffdir="$rootdir/build-ffmpeg/install/lib"
+    fflibs="$ffdir/libavformat.a $ffdir/libavcodec.a $ffdir/libswresample.a $ffdir/libavutil.a"
+    LDOPTS="$fflibs -lm -ldl -L/usr/lib -lSDL2 -lpthread $pmlibs"
 
     rbdir="/tmp/trimpod"
     bindir="/tmp/trimpod"
@@ -2945,6 +2948,9 @@ fi
     memory=64
     uname=`uname`
     extradefines="$extradefines -I$rootdir/lib/projectm/include"
+    # Video: FFmpeg's and the SDK's Allwinner decoder headers, searched last.
+    extradefines="$extradefines -idirafter $rootdir/build-ffmpeg/install/include"
+    extradefines="$extradefines -idirafter $SYSROOT/usr/include/allwinner/include"
     simcc "sdl-app"
     rhhconf
     LDOPTS="$LDOPTS -lasound" # codec mixer volume control (trimpod-alsa.c)
