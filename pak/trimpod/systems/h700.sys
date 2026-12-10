@@ -17,3 +17,5 @@ export SPEAKER_PCM="hw:audiocodec"
 export SHM_AUDIOSINK_OFF=44
 # The codec driver inverts 'digital volume' (tg5040's doesn't)
 export DIGITAL_VOLUME_LOUDEST=63
+# Clamshell lid hall sensor (1 open, 0 closed); absent on models without a lid
+export LID_SWITCH="/sys/class/power_supply/axp2202-battery/hallkey"

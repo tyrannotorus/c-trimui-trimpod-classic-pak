@@ -496,8 +496,10 @@ static void run_session(void)
             if (handled == SYS_POWEROFF || handled == SYS_REBOOT)
                 return;
             /* Headphones gone, from the jack, USB-C or Bluetooth: pause, as
-             * music does.  The sound follows the output on its own. */
-            if (action == SYS_PHONE_UNPLUGGED && !v.paused)
+             * music does.  The sound follows the output on its own.  A closed
+             * lid hides the picture, so it pauses too. */
+            if ((action == SYS_PHONE_UNPLUGGED || action == SYS_LID_CLOSED) &&
+                !v.paused)
                 pause_and_save();
         }
         else switch (action)

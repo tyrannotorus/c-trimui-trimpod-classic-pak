@@ -20,6 +20,7 @@
 
 
 #include <stdbool.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include "button.h"
@@ -29,18 +30,33 @@
  * NextUI reads). Engaged -> button_read_device() passes only the volume rocker. */
 #define HOLD_SWITCH_PATH "/sys/class/gpio/gpio243/value"
 
+/* First char of a sysfs attribute, re-read from offset 0 each poll; NUL if the
+ * fd is unavailable (< 0) or the read fails. */
+static char sysfs_char(int fd)
+{
+    char v;
+    return fd >= 0 && pread(fd, &v, 1, 0) == 1 ? v : '\0';
+}
+
 bool retrohh_hold_switch(void)
 {
     static int fd = -2;            /* -2 = not opened, -1 = unavailable */
     if (fd == -2)
         fd = open(HOLD_SWITCH_PATH, O_RDONLY);
-    if (fd < 0)
-        return false;
+    return sysfs_char(fd) == '1';  /* 1 = engaged -> lock input */
+}
 
-    char v = '0';
-    if (pread(fd, &v, 1, 0) < 1)   /* sysfs: re-read from offset 0 each poll */
-        return false;
-    return v == '1';               /* 1 = engaged -> lock input */
+/* $LID_SWITCH from the .sys file (h700: the AXP2202 hall sensor, present only
+ * on clamshells), 0 = closed. */
+bool retrohh_lid_closed(void)
+{
+    static int fd = -2;
+    if (fd == -2)
+    {
+        const char *path = getenv("LID_SWITCH");
+        fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    }
+    return sysfs_char(fd) == '0';
 }
 
 /* Gamepad -> Rockbox button mapping.

@@ -99,6 +99,9 @@
 /* Hold/lock switch (Brick side toggle): blocks all input when engaged. */
 #define HAS_BUTTON_HOLD
 
+/* Clamshell lid ($LID_SWITCH): closed = hold plus a dark panel. */
+#define HAVE_LID_SWITCH
+
 #define BOOTDIR "/tmp/trimpod"
 
 /* No special storage */

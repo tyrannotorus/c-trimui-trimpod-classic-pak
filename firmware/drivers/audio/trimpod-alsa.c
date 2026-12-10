@@ -98,22 +98,22 @@ int trimpod_audio_sink(void)
 }
 
 /* A USB DAC arrives as a card of its own, so unlike Bluetooth it can be named.
- * "The first card that is not audiocodec" is NextUI's own rule -- see
- * get_usbc_card_num() in workspace/tg5040/libmsettings/msettings.c. */
+ * Match snd-usb-audio's driver name: "the first card that is not audiocodec"
+ * (NextUI's tg5040 rule) picks h700's PCM-less ahubdam. */
 int trimpod_usb_card(void)
 {
     FILE *f = fopen("/proc/asound/cards", "r");
-    char line[256], id[32];
+    char line[256];
     int card, found = -1;
 
     if (!f)
         return -1;
 
-    /* " 1 [earphones      ]: USB-Audio - onn. USB-C earphones", followed by a
+    /* " 3 [earphones      ]: USB-Audio - onn. USB-C earphones", followed by a
      * continuation line that cannot match this shape. */
     while (found < 0 && fgets(line, sizeof line, f))
-        if (sscanf(line, " %d [%31[^] ]", &card, id) == 2 &&
-            strcmp(id, "audiocodec") != 0)
+        if (sscanf(line, " %d [", &card) == 1 &&
+            strstr(line, "]: USB-Audio - "))
             found = card;
 
     fclose(f);

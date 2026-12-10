@@ -61,4 +61,7 @@ int joyaxis_to_button(int axis);
  * blocked. */
 bool retrohh_hold_switch(void);
 
+/* Clamshell lid closed; false on devices without one. */
+bool retrohh_lid_closed(void);
+
 #endif /* _BUTTON_TARGET_H_ */

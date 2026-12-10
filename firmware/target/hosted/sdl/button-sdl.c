@@ -60,6 +60,13 @@ bool button_hold(void) {
 }
 #endif
 
+#ifdef HAVE_LID_SWITCH
+static bool lid_closed = false;
+bool button_lid_closed(void) {
+    return lid_closed;
+}
+#endif
+
 #ifdef RETRO_HANDHELD
 static void media_key(int code, bool down);
 #endif
@@ -695,7 +702,26 @@ int button_read_device(void)
      * backlight_hold_changed() or skin_request_update_locked(), which would
      * dim/flash the screen on every toggle.  The volume rocker stays live, so
      * volume works with the switch on (in a pocket). */
+#ifdef HAVE_LID_SWITCH
+    /* Clamshell lid: closed = this same lock plus a dark panel, which
+     * backlight_get_current_timeout() enforces; backlight_on() re-evaluates. */
+    bool lid = retrohh_lid_closed();
+    if (lid != lid_closed)
+    {
+        lid_closed = lid;
+        if (lid)
+            button_queue_post(SYS_LID_CLOSED, 0);   /* a playing video pauses */
+        else
+        {
+            power_blanked = false;
+            button_touch_activity();    /* idle timers restart from the open */
+        }
+        backlight_on();
+    }
+    hold_button_state = lid || retrohh_hold_switch();
+#else
     hold_button_state = retrohh_hold_switch();
+#endif
     if (hold_button_state)
     {
         /* The side switch reports as EV_SW SW_TABLET_MODE on the gamepad node,
@@ -733,4 +759,9 @@ int button_read_device(void)
 
 void button_init_device(void)
 {
+#ifdef HAVE_LID_SWITCH
+    /* Seed without the edge actions: button_init() reads before the backlight
+     * queue exists. */
+    lid_closed = retrohh_lid_closed();
+#endif
 }
