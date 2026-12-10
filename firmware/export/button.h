@@ -39,6 +39,9 @@ int button_read_device(void);
 #ifdef HAS_BUTTON_HOLD
 bool button_hold(void);
 #endif
+#ifdef HAVE_LID_SWITCH
+bool button_lid_closed(void);
+#endif
 
 void button_init (void) INIT_ATTR;
 void button_close(void);

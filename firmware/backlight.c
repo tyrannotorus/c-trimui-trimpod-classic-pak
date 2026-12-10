@@ -570,6 +570,10 @@ bool is_backlight_on(bool ignore_always_off)
 /* return value in ticks; 0 means always on, <0 means always off */
 int backlight_get_current_timeout(void)
 {
+#ifdef HAVE_LID_SWITCH
+    if (button_lid_closed())
+        return -1;              /* covered: every backlight_on() turns it off */
+#endif
     if ((backlight_on_button_hold != 0)
 #if   defined(HAS_BUTTON_HOLD)
         && button_hold()
