@@ -35,7 +35,7 @@ enum fill_opt {
 };
 
 /*** globals ***/
-static fb_data lcd_static_framebuffer[LCD_FBHEIGHT][LCD_FBWIDTH]
+static fb_data lcd_static_framebuffer[LCD_FBHEIGHT][LCD_MAX_FBWIDTH]
     IRAM_LCDFRAMEBUFFER CACHEALIGN_AT_LEAST_ATTR(16);
 
 static void *lcd_frameaddress_default(int x, int y);
@@ -50,15 +50,14 @@ struct frame_buffer_t lcd_framebuffer_default =
         .fb_ptr     = &lcd_static_framebuffer[0][0]
     },
     .get_address_fn = &lcd_frameaddress_default,
-    .stride         = STRIDE_MAIN(LCD_WIDTH, LCD_HEIGHT),
-    .elems          = (LCD_FBWIDTH*LCD_FBHEIGHT),
+    .elems          = (LCD_MAX_FBWIDTH*LCD_FBHEIGHT),
+    /* .stride and default_vp.width: set by lcd_init(), LCD_WIDTH may be runtime */
 };
 
 static struct viewport default_vp =
 {
     .x        = 0,
     .y        = 0,
-    .width    = LCD_WIDTH,
     .height   = LCD_HEIGHT,
     .flags    = 0,
     .font     = FONT_SYSFIXED,
@@ -86,6 +85,9 @@ static void *lcd_frameaddress_default(int x, int y)
 /* LCD init */
 void lcd_init(void)
 {
+    lcd_framebuffer_default.stride = STRIDE_MAIN(LCD_WIDTH, LCD_HEIGHT);
+    default_vp.width = LCD_WIDTH;
+
     /* Initialize the viewport */
     lcd_set_viewport(NULL);
 
@@ -250,7 +252,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
     width &= ~1;
     linecounter = height >> 1;
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
     dst     = FBADDR(dst_x, dst_y);
     row_end = dst + width;
 #else
@@ -295,7 +297,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
             *dst = FB_RGBPACK(r >> 6, g >> 6, b >> 6);
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
             dst++;
 #else
             dst += LCD_WIDTH;
@@ -315,7 +317,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
             *dst = FB_RGBPACK(r >> 6, g >> 6, b >> 6);
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
             dst++;
 #else
             dst += LCD_WIDTH;
@@ -327,7 +329,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
         usrc    -= width >> 1;
         vsrc    -= width >> 1;
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
         row_end += LCD_WIDTH;
         dst     += LCD_WIDTH - width;
 #else
@@ -358,7 +360,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
             *dst = FB_RGBPACK(r >> 6, g >> 6, b >> 6);
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
             dst++;
 #else
             dst += LCD_WIDTH;
@@ -378,7 +380,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
             *dst = FB_RGBPACK(r >> 6, g >> 6, b >> 6);
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
             dst++;
 #else
             dst += LCD_WIDTH;
@@ -390,7 +392,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
         usrc    += stride >> 1;
         vsrc    += stride >> 1;
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
         row_end += LCD_WIDTH;
         dst     += LCD_WIDTH - width;
 #else
@@ -400,7 +402,7 @@ void lcd_blit_yuv(unsigned char * const src[3],
     }
     while (--linecounter > 0);
 
-#if LCD_WIDTH >= LCD_HEIGHT
+#if LCD_MIN_WIDTH >= LCD_HEIGHT
     lcd_update_rect(dst_x, dst_y, width, height);
 #else
     lcd_update_rect(LCD_WIDTH - dst_y - height, dst_x, height, width);

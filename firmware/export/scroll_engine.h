@@ -49,7 +49,7 @@ extern bool lcd_scroll_now(struct scrollinfo *scroll);
  * larger than the normal linebuffer since it holds the line a second
  * time (+3 spaces) for non-bidir scrolling */
 #define SCROLL_SPACING   3
-#define SCROLL_LINE_SIZE (MAX_PATH + SCROLL_SPACING + 3*LCD_WIDTH/2 + 2)
+#define SCROLL_LINE_SIZE (MAX_PATH + SCROLL_SPACING + 3*LCD_MAX_WIDTH/2 + 2)
 
 struct scrollinfo
 {

@@ -308,7 +308,8 @@ void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
     {
         struct gui_img *img = SKINOFFSETTOPTR(get_skin_buffer(gwps->data), pb->backdrop);
         img->bm.data = core_get_data(img->buflib_handle);
-        display->bmp_part(&img->bm, 0, 0, x, y, pb->width, height);
+        gui_bitmap_bar_part(display, &img->bm, pb->width, 0, 0, x, y,
+                            pb->width, height);
         flags |= DONT_CLEAR_EXCESS;
     }
 

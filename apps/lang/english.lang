@@ -17841,20 +17841,6 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_TRIMPOD_VIDEO_HEVC
-  desc: Trimpod splash on opening an HEVC (H.265) video, which isn't supported
-  user: core
-  <source>
-    *: "HEVC video isn't supported"
-  </source>
-  <dest>
-    *: "HEVC video isn't supported"
-  </dest>
-  <voice>
-    *: "HEVC video isn't supported"
-  </voice>
-</phrase>
-<phrase>
   id: LANG_TRIMPOD_VIDEO_FAILED
   desc: Trimpod splash when a video can't be played
   user: core

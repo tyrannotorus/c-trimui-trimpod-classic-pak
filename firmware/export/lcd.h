@@ -27,6 +27,9 @@
 #include "config.h"
 #include "events.h"
 
+#if LCD_MIN_WIDTH != LCD_MAX_WIDTH
+extern int lcd_runtime_width;   /* LCD_WIDTH, set by the target at startup */
+#endif
 
 /* Frame buffer stride
  *
@@ -440,6 +443,12 @@ typedef void lcd_blockfunc_type(fb_data *address, unsigned mask, unsigned bits);
 #endif
 #ifndef LCD_FBHEIGHT
 #define LCD_FBHEIGHT LCD_HEIGHT
+#endif
+/* Pitch capacity for static framebuffers, where LCD_FBWIDTH is a runtime value */
+#if LCD_MIN_WIDTH != LCD_MAX_WIDTH
+#define LCD_MAX_FBWIDTH LCD_MAX_WIDTH
+#else
+#define LCD_MAX_FBWIDTH LCD_FBWIDTH
 #endif
 
 #ifndef LCD_NATIVE_STRIDE

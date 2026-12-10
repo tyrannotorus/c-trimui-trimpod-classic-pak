@@ -1,5 +1,5 @@
 #!/bin/sh
-# Trimpod — Rockbox-based music player for the TrimUI Brick (NextUI).
+# Trimpod — Rockbox-based music player for NextUI (TrimUI Brick, Anbernic H700).
 # Launches our independently-built Rockbox SDL app with the 1ST_GEN_REMIX theme.
 PAK_DIR="$(dirname "$0")"
 RBDIR="$PAK_DIR/trimpod"
@@ -9,13 +9,15 @@ cd "$PAK_DIR" || exit 1
 # Rockbox stores its config/playlists under HOME; keep it on the SD card.
 HOME="$USERDATA_PATH"
 
-# Per-device sysfs paths (battery/backlight) + integer-ish display zoom value.
+# Per-device sysfs paths (battery/backlight); the app sizes itself to the panel.
 if [ "$PLATFORM" = "tg5040" ]; then
   if [ "$DEVICE" = "brick" ]; then
     RBDEVICE="TUI-Brick"; . "$RBDIR/systems/tui-brick.sys"
   else
     RBDEVICE="TUI-SmartPro"; . "$RBDIR/systems/tui-spoon.sys"
   fi
+elif [ "$PLATFORM" = "h700" ]; then
+  RBDEVICE="H700"; . "$RBDIR/systems/h700.sys"
 elif [ "$PLATFORM" = "my355" ]; then
   RBDEVICE="Miyoo-Flip"; . "$RBDIR/systems/my355.sys"
 else
@@ -46,17 +48,20 @@ if [ -d "$CPUP" ]; then
   TRIMPOD_OLD_MAX=$(cat "$CPUP/scaling_max_freq" 2>/dev/null)
 fi
 
-unset SDL_HQ_SCALER SDL_ROTATION SDL_BLITTER_DISABLED
+unset SDL_HQ_SCALER SDL_BLITTER_DISABLED
+# h700: NextUI sets SDL_ROTATION for the portrait-panel RG28XX.
+[ "$PLATFORM" = "h700" ] || unset SDL_ROTATION
 
 # Input: the app reads the gamepad (and volume rocker) directly through SDL's
 # joystick layer and the power key as an SDL keyboard scancode -- the same way
 # NextUI does -- so there is no gptokeyb2 shim to start here.
 
 # Side switch = input lock only. Freeze NextUI's keymon (it buzzes/dims/mutes on
-# that switch) while we run; thaw on exit. Fallback: blank MutedVolume @ byte 56.
+# that switch) while we run; thaw on exit. Fallback (tg5040): blank MutedVolume
+# @ byte 56 -- on h700 that byte is a display-calibration gain.
 KEYMON_PIDS="$(pidof keymon.elf 2>/dev/null)"
 SHM=/dev/shm/SharedSettings
-if [ -f "$SHM" ]; then
+if [ -f "$SHM" ] && [ "$PLATFORM" = "tg5040" ]; then
   dd if="$SHM" bs=1 skip=56 count=4 of=/tmp/trimpod_muted_vol 2>/dev/null
   printf '\273\377\377\377' | dd of="$SHM" bs=1 seek=56 count=4 conv=notrunc 2>/dev/null
 fi
@@ -64,17 +69,28 @@ fi
 
 # Audio: 'DAC volume' 160/255 is NextUI's own ceiling (libmsettings SetRawVolume
 # never exceeds it), so matching it can't over-drive the little speaker.
-# 'digital volume' (0 = loudest) is owned by the app while it runs --
-# trimpod-alsa.c writes it on every volume change, so the 0 here is just the
-# baseline.  'Soft Volume Master' is the OS softvol stage, which attenuates in
-# SOFTWARE and would re-create the quiet-passage gating, so pin it wide open.
-# All three are snapshotted and restored on exit.
+# 'digital volume' is owned by the app while it runs -- trimpod-alsa.c writes
+# it on every volume change, so its loudest end ($DIGITAL_VOLUME_LOUDEST: tg5040
+# 0, h700 63) here is just the baseline.  'Soft Volume Master' is the OS softvol
+# stage, which attenuates in SOFTWARE and would re-create the quiet-passage
+# gating, so pin it wide open.
+# h700 has neither; its baseline is 'lineout volume' at NextUI's ceiling (the
+# max) with the 'SPK'/'LINEOUT' switches on, which NextUI turns off at volume 0.
+# All are snapshotted and restored on exit.
 TRIMPOD_DV="$(amixer sget 'digital volume' 2>/dev/null | sed -n 's/.*Mono: \([0-9][0-9]*\).*/\1/p')"
+if [ "$PLATFORM" = "h700" ]; then
+  TRIMPOD_LO="$(amixer sget 'lineout volume' 2>/dev/null | sed -n 's/.*Mono: \([0-9][0-9]*\).*/\1/p')"
+  TRIMPOD_SPK="$(amixer sget 'SPK' 2>/dev/null | sed -n 's/.*Mono: Playback \[\(o[nf]*\)\].*/\1/p')"
+  TRIMPOD_LOSW="$(amixer sget 'LINEOUT' 2>/dev/null | sed -n 's/.*Mono: Playback \[\(o[nf]*\)\].*/\1/p')"
+fi
 TRIMPOD_DAC="$(amixer sget 'DAC volume' 2>/dev/null | sed -n 's/.*Front Left: \([0-9][0-9]*\).*/\1/p')"
 TRIMPOD_SV="$(amixer sget 'Soft Volume Master' 2>/dev/null | sed -n 's/.*Front Left: \([0-9][0-9]*\).*/\1/p')"
-[ -n "$TRIMPOD_DV" ]  && amixer -q sset 'digital volume' 0   2>/dev/null
+[ -n "$TRIMPOD_DV" ]  && amixer -q sset 'digital volume' "${DIGITAL_VOLUME_LOUDEST:-0}" 2>/dev/null
 [ -n "$TRIMPOD_DAC" ] && amixer -q sset 'DAC volume'     160 2>/dev/null
 [ -n "$TRIMPOD_SV" ]  && amixer -q sset 'Soft Volume Master' 255 2>/dev/null
+[ -n "$TRIMPOD_LO" ]  && amixer -q sset 'lineout volume' 100% 2>/dev/null
+[ -n "$TRIMPOD_SPK" ] && amixer -q sset 'SPK' on 2>/dev/null
+[ -n "$TRIMPOD_LOSW" ] && amixer -q sset 'LINEOUT' on 2>/dev/null
 # Bluetooth needs nothing here: trimpod-alsa.c drives the device's own A2DP
 # volume, so the level the user leaves is the level the system keeps.
 # NextUI at volume 0 (or side-switch mute) ALSO latches the speaker driver's
@@ -103,6 +119,9 @@ cleanup() {
   [ -n "$TRIMPOD_DV" ] && amixer -q sset "digital volume" "$TRIMPOD_DV" 2>/dev/null
   [ -n "$TRIMPOD_DAC" ] && amixer -q sset "DAC volume" "$TRIMPOD_DAC" 2>/dev/null
   [ -n "$TRIMPOD_SV" ] && amixer -q sset "Soft Volume Master" "$TRIMPOD_SV" 2>/dev/null
+  [ -n "$TRIMPOD_LO" ] && amixer -q sset "lineout volume" "$TRIMPOD_LO" 2>/dev/null
+  [ -n "$TRIMPOD_SPK" ] && amixer -q sset "SPK" "$TRIMPOD_SPK" 2>/dev/null
+  [ -n "$TRIMPOD_LOSW" ] && amixer -q sset "LINEOUT" "$TRIMPOD_LOSW" 2>/dev/null
   [ -n "$TRIMPOD_SPK_MUTE" ] && echo "$TRIMPOD_SPK_MUTE" > "$SPK_MUTE" 2>/dev/null
   [ -n "$MTP_SCRIPT" ] && sh "$MTP_SCRIPT" stop
   if [ -d "$CPUP" ] && [ -n "$TRIMPOD_OLD_GOV" ]; then
@@ -115,7 +134,7 @@ cleanup() {
   # in-app Charge Limit had disabled it -- guaranteed even on SIGKILL of the
   # binary, which the in-app code can't catch.  Skipped when the standalone
   # Battery Care daemon is running, since it owns the bit (the two never fight).
-  BC_REGS=/sys/kernel/debug/regmap/6-0034/registers
+  BC_REGS="$PMIC_REGMAP"
   BC_PID=$(cat /tmp/battery-care-daemon.pid 2>/dev/null)
   if [ -f "$BC_REGS" ] && ! { [ -n "$BC_PID" ] && tr -d '\0' < "/proc/$BC_PID/cmdline" 2>/dev/null | grep -q battery-care-daemon; }; then
     bcval=$(grep '^19:' "$BC_REGS" 2>/dev/null | awk '{print $2}')
@@ -139,4 +158,4 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit' INT TERM HUP
 
-"$RBDIR/trimpod" --zoom "$ZOOMVAL" > "$PAK_DIR/trimpod.log" 2>&1
+"$RBDIR/trimpod" > "$PAK_DIR/trimpod.log" 2>&1

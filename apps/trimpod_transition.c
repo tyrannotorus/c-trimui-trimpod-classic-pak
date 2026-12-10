@@ -23,8 +23,8 @@
 #include "trimpod_transition.h"
 
 /* full-screen frame snapshots (off the stack: ~225KB each at 320x240x3) */
-static fb_data s_from[LCD_FBWIDTH * LCD_FBHEIGHT];
-static fb_data s_to[LCD_FBWIDTH * LCD_FBHEIGHT];
+static fb_data s_from[LCD_MAX_FBWIDTH * LCD_FBHEIGHT];
+static fb_data s_to[LCD_MAX_FBWIDTH * LCD_FBHEIGHT];
 static bool    s_back_pending;
 static bool    s_suppress_next;   /* skip the next screen-entry slide entirely */
 

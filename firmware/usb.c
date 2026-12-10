@@ -36,7 +36,6 @@
 #include "button.h"
 #include "string.h"
 #include "logf.h"
-#include "screendump.h"
 #include "powermgmt.h"
 
 #include "misc.h"

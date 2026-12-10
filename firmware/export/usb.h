@@ -102,7 +102,6 @@
 /* Messages from usb_tick and thread states */
 enum
 {
-    USB_SCREENDUMP = -1,     /* State */
     USB_EXTRACTED = 0,       /* Event+State */
     USB_INSERTED,            /* Event+State */
     USB_POWERED,             /* State - transitional indicator if no host */

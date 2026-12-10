@@ -23,11 +23,14 @@
 #include "system.h"
 #include "button-sdl.h"
 #include "lcd-sdl.h"
-#include "screendump.h"
 
 SDL_Surface* lcd_surface;
 
 #if LCD_DEPTH <= 8
+#define RED_CMP(c)   (((c) >> 16) & 0xff)
+#define GREEN_CMP(c) (((c) >> 8) & 0xff)
+#define BLUE_CMP(c)  ((c) & 0xff)
+
 SDL_Color lcd_bl_color_dark    = {RED_CMP(LCD_BL_DARKCOLOR),
                                   GREEN_CMP(LCD_BL_DARKCOLOR),
                                   BLUE_CMP(LCD_BL_DARKCOLOR), 0};

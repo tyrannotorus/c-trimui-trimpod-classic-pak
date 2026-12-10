@@ -158,7 +158,7 @@ static const char graphic_numeric[] = "graphic,numeric";
   #define DEFAULT_FONT_HEIGHT 11
   #define DEFAULT_FONTNAME "11-Sazanami-Mincho"
 /* sandisk sansa clip zip and samsung yh-820 */
-#elif (LCD_HEIGHT == 96) && ((LCD_WIDTH == 96) || (LCD_WIDTH == 128))
+#elif (LCD_HEIGHT == 96) && ((LCD_MIN_WIDTH == 96) || (LCD_MIN_WIDTH == 128))
   #define DEFAULT_FONT_HEIGHT 8
   #define DEFAULT_FONTNAME "08-Rockfont"
 #elif LCD_HEIGHT <= 220
@@ -169,7 +169,7 @@ static const char graphic_numeric[] = "graphic,numeric";
   #define DEFAULT_FONT_HEIGHT 18
 #elif LCD_HEIGHT <= 400
   #define DEFAULT_FONT_HEIGHT 16
-#elif LCD_HEIGHT <= 480 && LCD_WIDTH < 800
+#elif LCD_HEIGHT <= 480 && LCD_MAX_WIDTH < 800
   #define DEFAULT_FONT_HEIGHT 27
 #else
   #define DEFAULT_FONT_HEIGHT 35
@@ -597,7 +597,7 @@ const struct settings_list settings[] = {
                   LANG_SCROLL_BAR, SCROLLBAR_DEFAULT, "scrollbar","off,left,right",
                   NULL, 3, ID2P(LANG_OFF), ID2P(LANG_LEFT), ID2P(LANG_RIGHT)),
     INT_SETTING(F_THEMESETTING, scrollbar_width, LANG_SCROLLBAR_WIDTH, 6,
-                "scrollbar width",UNIT_INT, 3, MAX(LCD_WIDTH/10,25), 1,
+                "scrollbar width",UNIT_INT, 3, MAX(LCD_MAX_WIDTH/10,25), 1,
                 NULL, NULL),
 #if LCD_DEPTH > 1
     TABLE_SETTING(F_ALLOW_ARBITRARY_VALS, list_separator_height, LANG_LIST_SEPARATOR,
@@ -711,9 +711,9 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, disable_mainmenu_scrolling, LANG_DISABLE_MAINMENU_SCROLLING,
                   false, "Disable main menu scrolling", NULL),
     INT_SETTING(F_PADTITLE, scroll_step, LANG_SCROLL_STEP, 6, "scroll step",
-                UNIT_PIXEL, 1, LCD_WIDTH, 1, NULL, lcd_scroll_step),
+                UNIT_PIXEL, 1, LCD_MAX_WIDTH, 1, NULL, lcd_scroll_step),
     INT_SETTING(F_PADTITLE, screen_scroll_step, LANG_SCREEN_SCROLL_STEP, 16,
-                "screen scroll step", UNIT_PIXEL, 1, LCD_WIDTH, 1, NULL, NULL),
+                "screen scroll step", UNIT_PIXEL, 1, LCD_MAX_WIDTH, 1, NULL, NULL),
     OFFON_SETTING(0,scroll_paginated,LANG_SCROLL_PAGINATED,
                   false,"scroll paginated",NULL),
     OFFON_SETTING(0,list_wraparound,LANG_LIST_WRAPAROUND,

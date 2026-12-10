@@ -177,15 +177,6 @@ int main(void)
     root_menu();
 }
 
-/* The disk isn't ready at boot, rblogo is stored in bin and erased after boot */
-int show_logo_boot( void ) INIT_ATTR;
-int show_logo_boot( void )
-{
-    return 0; /* no boot splash; load straight into the UI */
-}
-
-
-
 static void init(void)
 {
     system_init();
@@ -196,10 +187,10 @@ static void init(void)
 #endif
     enable_irq();
     lcd_init();
+    screens[SCREEN_MAIN].lcdwidth = LCD_WIDTH;
     FOR_NB_SCREENS(i)
         global_status.font_id[i] = FONT_SYSFIXED;
     font_init();
-    show_logo_boot();
     button_init();
     powermgmt_init();
     backlight_init();

@@ -34,9 +34,15 @@
  * user-facing maintenance complexity. Leaving the tag database disabled removes
  * the Database menu, its settings, the scanner and tagcache/tagtree sources. */
 
-/* LCD dimensions */
-#define LCD_WIDTH  320
+/* LCD dimensions: 240 rows, as wide as the panel's shape (set by
+ * sdl_window_setup) so the picture fills it unstretched.  The cast turns any
+ * #if on LCD_WIDTH into an error: #if uses LCD_MIN_WIDTH/LCD_MAX_WIDTH.
+ * Declared in lcd.h. */
+#define LCD_WIDTH  ((int)lcd_runtime_width)
+#define LCD_MIN_WIDTH 240   /* square */
+#define LCD_MAX_WIDTH 427   /* 16:9 */
 #define LCD_HEIGHT 240
+#define CONFIG_ORIENTATION SCREEN_LANDSCAPE
 #define LCD_DEPTH  24
 #define LCD_PIXELFORMAT RGB888
 

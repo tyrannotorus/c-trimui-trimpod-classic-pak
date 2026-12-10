@@ -37,7 +37,6 @@
 #include "timer.h"
 #include "backlight.h"
 #include "lcd.h"
-#include "screendump.h"
 
 
 /*

@@ -2,6 +2,9 @@
 export BATTERY_STATUS="/sys/class/power_supply/axp2202-battery/status"
 export POWER_STATUS="/sys/class/power_supply/axp2202-usb/online"
 export CAPACITY_STATUS="/sys/class/power_supply/axp2202-battery/capacity"
+export PMIC_REGMAP="/sys/kernel/debug/regmap/6-0034/registers"
+# NextUI SettingsV11 audiosink field
+export SHM_AUDIOSINK_OFF=112
 # Backlight paths
 export BL_TYPE="TYPE1"
 export SYSFS_BL_COMMAND="/sys/kernel/debug/dispdbg/command"
@@ -17,5 +20,3 @@ export LCD_ON_COMMAND="enable"
 export MTP_GADGET="/sys/kernel/config/usb_gadget/g1"
 export UDC_STATE="/sys/class/udc/5100000.udc-controller/state"
 export UDC_IRQ="sunxi_usb_udc"
-# Zoom value
-ZOOMVAL="3.2"

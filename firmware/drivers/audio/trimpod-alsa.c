@@ -37,6 +37,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
 #include <alsa/asoundlib.h>
@@ -46,42 +47,53 @@
 #include "pcm_sw_volume.h"
 #include "trimpod_alsa.h"
 
-/* Codec 'digital volume': 0..63, 1.16 dB/step, 0 = loudest.  The driver's TLV
- * dB info has the direction backwards -- do not "correct" this from it. */
+/* Codec 'digital volume': 0..63, 1.16 dB/step.  The register is attenuation
+ * (0 = loudest); tg5040's driver passes it through, h700's inverts it, so the
+ * .sys file's $DIGITAL_VOLUME_LOUDEST (default 0) says which end is loud.  The
+ * TLV dB info is wrong on both -- do not "correct" this from it. */
 #define DV_CTL_CARD   "hw:audiocodec"
 #define DV_CTL_NAME   "digital volume"
 #define DV_STEP_MDB   1160  /* milli-dB per hardware step */
 #define DV_MAX_STEPS  63
 
 /* The speaker baseline launch.sh sets for the session.  audiomon's switch to
- * the speaker rewrites both with NextUI's volume, which at 0 silences it. */
-#define DAC_CTL_NAME  "DAC volume"
-#define DAC_LEVEL     160   /* NextUI's own ceiling */
-#define SPK_MUTE      "/sys/class/speaker/mute"
+ * the speaker rewrites these with NextUI's volume, which at 0 silences it.
+ * Each is driven on its platform (NULL = any) where the codec has it; level < 0
+ * = the control's max, which is NextUI's own ceiling there. */
+static const struct { const char *platform, *name; long level; } baseline[] = {
+    { NULL,   "DAC volume",     160 },  /* tg5040: NextUI's own ceiling */
+    { "h700", "lineout volume",  -1 },
+    { "h700", "SPK Switch",       1 },  /* NextUI's mute at volume 0 */
+    { "h700", "LINEOUT Switch",   1 },
+};
+#define N_BASELINE (sizeof baseline / sizeof baseline[0])
+#define SPK_MUTE      "/sys/class/speaker/mute"     /* tg5040 */
 
 /* NextUI publishes the active audio sink in its shared settings block, updated
- * by its audiomon daemon on connect/disconnect.  Byte 112 is SettingsV11 field
- * 29; the same arithmetic puts toggled_volume at byte 56, which is where
- * launch.sh pokes MutedVolume, and the file is 132 bytes = that struct's
- * 33 ints. */
+ * by its audiomon daemon on connect/disconnect.  Its byte offset differs per
+ * platform (tg5040 112, h700 44), so the device's .sys file supplies it. */
 #define SHM_SETTINGS      "/dev/shm/SharedSettings"
-#define SHM_AUDIOSINK_OFF 112
 #define SINK_SPEAKER      TRIMPOD_SINK_SPEAKER
 
 /* stdio, not the Rockbox file API -- that one is macro-redirected and would
  * mangle a host path (firmware/target/hosted/sysfs.c does the same). */
 int trimpod_audio_sink(void)
 {
-    FILE *f = fopen(SHM_SETTINGS, "rb");
+    static long off = -2;               /* -2 = not read yet, -1 = none */
+    FILE *f;
     int32_t sink = SINK_SPEAKER;        /* NextUI absent -> speaker */
 
-    if (f)
+    if (off == -2)
     {
-        if (fseek(f, SHM_AUDIOSINK_OFF, SEEK_SET) != 0 ||
-            fread(&sink, sizeof sink, 1, f) != 1)
-            sink = SINK_SPEAKER;
-        fclose(f);
+        const char *env = getenv("SHM_AUDIOSINK_OFF");
+        off = env ? atol(env) : -1;
     }
+    if (off < 0 || !(f = fopen(SHM_SETTINGS, "rb")))
+        return sink;
+
+    if (fseek(f, off, SEEK_SET) != 0 || fread(&sink, sizeof sink, 1, f) != 1)
+        sink = SINK_SPEAKER;
+    fclose(f);
     return sink;
 }
 
@@ -118,9 +130,36 @@ static pthread_mutex_t alsa_cfg_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static snd_ctl_t *dv_ctl = NULL;
 static snd_ctl_elem_value_t *dv_val = NULL;
-static snd_ctl_elem_value_t *dac_val = NULL;
+static snd_ctl_elem_value_t *base_val[N_BASELINE];   /* NULL = codec lacks it */
 static bool dv_open_tried = false;
+static bool dv_inverted;        /* control 63 = loudest */
 static bool overwritten;        /* NextUI set its volume since ours */
+
+/* The baseline value for one control, every channel; NULL if absent. */
+static snd_ctl_elem_value_t *baseline_value(const char *name, long level)
+{
+    snd_ctl_elem_info_t *info;
+    snd_ctl_elem_value_t *val = NULL;
+
+    if (snd_ctl_elem_info_malloc(&info) < 0)
+        return NULL;
+    snd_ctl_elem_info_set_interface(info, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_info_set_name(info, name);
+    if (snd_ctl_elem_info(dv_ctl, info) == 0 &&
+        snd_ctl_elem_value_malloc(&val) == 0)
+    {
+        unsigned n = snd_ctl_elem_info_get_count(info);
+
+        if (level < 0)
+            level = snd_ctl_elem_info_get_max(info);
+        snd_ctl_elem_value_set_interface(val, SND_CTL_ELEM_IFACE_MIXER);
+        snd_ctl_elem_value_set_name(val, name);
+        for (unsigned i = 0; i < n; i++)
+            snd_ctl_elem_value_set_integer(val, i, level);
+    }
+    snd_ctl_elem_info_free(info);
+    return val;
+}
 
 /* One open attempt; on failure software carries the whole volume range. */
 static void hw_dv_open(void)
@@ -135,11 +174,8 @@ static void hw_dv_open(void)
         return;
     }
 
-    if (snd_ctl_elem_value_malloc(&dv_val) < 0 ||
-        snd_ctl_elem_value_malloc(&dac_val) < 0)
+    if (snd_ctl_elem_value_malloc(&dv_val) < 0)
     {
-        snd_ctl_elem_value_free(dv_val);
-        dv_val = NULL;
         snd_ctl_close(dv_ctl);
         dv_ctl = NULL;
         return;
@@ -147,10 +183,14 @@ static void hw_dv_open(void)
 
     snd_ctl_elem_value_set_interface(dv_val, SND_CTL_ELEM_IFACE_MIXER);
     snd_ctl_elem_value_set_name(dv_val, DV_CTL_NAME);
-    snd_ctl_elem_value_set_interface(dac_val, SND_CTL_ELEM_IFACE_MIXER);
-    snd_ctl_elem_value_set_name(dac_val, DAC_CTL_NAME);
-    snd_ctl_elem_value_set_integer(dac_val, 0, DAC_LEVEL);
-    snd_ctl_elem_value_set_integer(dac_val, 1, DAC_LEVEL);
+    const char *loudest = getenv("DIGITAL_VOLUME_LOUDEST");
+    dv_inverted = loudest && atoi(loudest) == DV_MAX_STEPS;
+    const char *platform = getenv("PLATFORM");
+
+    for (unsigned i = 0; i < N_BASELINE; i++)
+        if (!baseline[i].platform ||
+            (platform && !strcmp(platform, baseline[i].platform)))
+            base_val[i] = baseline_value(baseline[i].name, baseline[i].level);
 }
 
 static void speaker_restore_baseline(void)
@@ -158,7 +198,9 @@ static void speaker_restore_baseline(void)
     FILE *f = fopen(SPK_MUTE, "w");
 
     if (dv_ctl)
-        snd_ctl_elem_write(dv_ctl, dac_val);
+        for (unsigned i = 0; i < N_BASELINE; i++)
+            if (base_val[i])
+                snd_ctl_elem_write(dv_ctl, base_val[i]);
     if (f)
     {
         fputs("0", f);
@@ -509,7 +551,8 @@ void audiohw_set_volume(int vol_l, int vol_r)
             if (steps > DV_MAX_STEPS)
                 steps = DV_MAX_STEPS;
 
-            snd_ctl_elem_value_set_integer(dv_val, 0, steps);
+            snd_ctl_elem_value_set_integer(dv_val, 0,
+                                           dv_inverted ? DV_MAX_STEPS - steps : steps);
             snd_ctl_elem_write(dv_ctl, dv_val);
             hw_mdb = steps * DV_STEP_MDB;
         }

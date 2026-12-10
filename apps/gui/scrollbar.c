@@ -188,6 +188,34 @@ void gui_scrollbar_draw(struct screen * screen, int x, int y,
     screen->fillrect(inner_x, inner_y, inner_wd, inner_ht);
 }
 
+/* Draws columns [sx, sx + w) of bm fitted to bar_w columns: each half keeps
+ * its pixels (the end caps), the gap between them repeats the middle column. */
+void gui_bitmap_bar_part(struct screen *screen, struct bitmap *bm, int bar_w,
+                         int sx, int sy, int x, int y, int w, int h)
+{
+    int mid = bm->width / 2;
+    int left = MIN(mid, bar_w / 2);
+    int right = MIN(bm->width - mid, bar_w - left);
+    int end = sx + w, from, to;
+
+    if (bm->height < sy + h)
+        h = bm->height - sy;
+    if (h <= 0)
+        return;
+
+    from = MAX(sx, 0);
+    to = MIN(end, left);
+    if (from < to)
+        screen->bmp_part(bm, from, sy, x + from - sx, y, to - from, h);
+    for (from = MAX(sx, left); from < MIN(end, bar_w - right); from++)
+        screen->bmp_part(bm, mid, sy, x + from - sx, y, 1, h);
+    from = MAX(sx, bar_w - right);
+    to = MIN(end, bar_w);
+    if (from < to)
+        screen->bmp_part(bm, from + bm->width - bar_w, sy, x + from - sx, y,
+                         to - from, h);
+}
+
 void gui_bitmap_scrollbar_draw(struct screen * screen, struct bitmap *bm, int x, int y,
                         int width, int height, int items,
                         int min_shown, int max_shown,
@@ -196,7 +224,7 @@ void gui_bitmap_scrollbar_draw(struct screen * screen, struct bitmap *bm, int x,
     int start;
     int size;
     int inner_len;
-    int startx = 0, starty = 0;
+    int starty = 0;
 
     screen->set_drawmode(DRMODE_SOLID|DRMODE_INVERSEVID);
 
@@ -223,27 +251,24 @@ void gui_bitmap_scrollbar_draw(struct screen * screen, struct bitmap *bm, int x,
     scrollbar_helper(min_shown, max_shown, items, inner_len, &size, &start);
 
     if (flags & HORIZONTAL) {
-        x += start;
-        width = size;
-        if (flags & INVERTFILL)
-            startx = start;
-    } else {
-        y += start;
-        height = size;
-        if (flags & INVERTFILL)
-            starty = start;
+        gui_bitmap_bar_part(screen, bm, inner_len, (flags & INVERTFILL) ? start : 0,
+                            0, x + start, y, size, height);
+        return;
     }
 
-    if (bm->width < startx)
-        width = 0;
-    else if (bm->width < startx + width)
-        width = bm->width - startx;
+    y += start;
+    height = size;
+    if (flags & INVERTFILL)
+        starty = start;
+
+    if (bm->width < width)
+        width = bm->width;
     if (bm->height < starty)
         height = 0;
     else if (bm->height < starty + height)
         height = bm->height - starty;
 
-    screen->bmp_part(bm, startx, starty, x, y, width, height);
+    screen->bmp_part(bm, 0, starty, x, y, width, height);
 }
 
 void show_busy_slider(struct screen *s, int x, int y, int width, int height)

@@ -1,153 +1,173 @@
 /***************************************************************************
- * Trimpod: the video player's sound, played on Trimpod's own output.
+ * Trimpod: a video's sound and the clock its pictures keep time with.
  *
- * The plugin preloaded into the player (lib/tplayer_plugins/alsa_trimpod.c)
- * writes its samples into the ring in tpva.h.  This end plays the ring on a
- * mixer channel, so the sound follows every route change as music does, and
- * publishes how long a sample takes from the ring to the ear, which the plugin
- * adds to the delay the player times its pictures against.
+ * The player writes decoded sound into a ring that a mixer channel plays, so
+ * it follows every route change as music does.  Each time the mixer takes
+ * some, the clock is pulled toward the time of the sample now reaching the ear;
+ * between those, and through gaps in the sound, it runs on the wall clock.
  ****************************************************************************/
-#include <fcntl.h>
-#include <stdio.h>
+#include <pthread.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <time.h>
 
 #include "config.h"
 #include "pcm_mixer.h"
 #include "trimpod_alsa.h"
-#include "tpva.h"
 #include "video-audio.h"
 
-/* A chunk handed to the mixer; also the granularity of the latency. */
+#define CHANNELS     2
+#define RING_FRAMES  (1u << 17)         /* ~2.7 s at 48 kHz */
+/* A chunk handed to the mixer. */
 #define CHUNK_FRAMES 512
+/* Beyond this the clock jumps to the sound; within it, eases over ~16 chunks. */
+#define SNAP_US      50000
+#define EASE_SHIFT   4
 
-static struct tpva_ring *ring;
-static int wake_fd = -1;
-static unsigned int out_rate;
-static int16_t chunk[CHUNK_FRAMES * TPVA_CHANNELS];
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static int16_t ring[RING_FRAMES * CHANNELS];
+static uint64_t read_pos, write_pos;
+static uint64_t base_pos;               /* the frame that plays at base_us */
+static int64_t base_us;
+static unsigned int rate;
+static int16_t chunk[CHUNK_FRAMES * CHANNELS];
 
-/* The stream's rate is the player's own; this converts it to the mixer's by
- * linear interpolation (an exact copy when they match).  pos is the next
- * output frame's place in the input, in 1/2^32 frames past read_pos. */
-static uint64_t pos;
+static bool started, paused;
+static int64_t held_us;                 /* the clock while stopped or paused */
+static int64_t offset_us;               /* the clock minus the monotonic time */
 
-static uint64_t load(const uint64_t *p)
+static int64_t mono_us(void)
 {
-    return __atomic_load_n(p, __ATOMIC_ACQUIRE);
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 }
 
-static int16_t sample_at(uint64_t frame, int ch)
-{
-    return ring->data[(frame % TPVA_FRAMES) * TPVA_CHANNELS + ch];
-}
-
-static size_t take(unsigned int in_rate)
-{
-    uint64_t rd = ring->read_pos, fl = load(&ring->flush_pos);
-    uint64_t avail, step = ((uint64_t)in_rate << 32) / out_rate;
-    size_t n = 0;
-
-    if (rd < fl)                        /* a seek dropped what was waiting */
-    {
-        rd = fl;
-        pos = 0;
-    }
-    avail = load(&ring->write_pos) - rd;
-
-    /* Each output frame needs the input frame at pos and the one after it. */
-    while (n < CHUNK_FRAMES && (pos >> 32) + 1 < avail)
-    {
-        uint64_t at = rd + (pos >> 32);
-        int32_t frac = (int32_t)((pos & 0xffffffffu) >> 16);   /* Q16 */
-
-        for (int ch = 0; ch < TPVA_CHANNELS; ch++)
-        {
-            int32_t a = sample_at(at, ch), b = sample_at(at + 1, ch);
-
-            chunk[n * TPVA_CHANNELS + ch] = (int16_t)(a + (((int64_t)(b - a) * frac) >> 16));
-        }
-        pos += step;
-        n++;
-    }
-    __atomic_store_n(&ring->read_pos, rd + (pos >> 32), __ATOMIC_RELEASE);
-    pos &= 0xffffffffu;
-    return n;
-}
-
-/* The mixer's callback, mostly on the PCM writer's thread: nothing here may
- * block. */
+/* The mixer's callback, on the PCM writer's thread. */
 static void get_more(const void **start, size_t *size)
 {
-    unsigned int in_rate = __atomic_load_n(&ring->rate, __ATOMIC_ACQUIRE);
     size_t n = 0;
 
-    if (in_rate && __atomic_load_n(&ring->running, __ATOMIC_ACQUIRE))
-        n = take(in_rate);
+    pthread_mutex_lock(&lock);
+    if (started && !paused)
+    {
+        uint64_t avail = write_pos - read_pos;
+
+        n = avail < CHUNK_FRAMES ? avail : CHUNK_FRAMES;
+        for (size_t i = 0; i < n; i++)
+            memcpy(&chunk[i * CHANNELS],
+                   &ring[((read_pos + i) % RING_FRAMES) * CHANNELS],
+                   CHANNELS * sizeof chunk[0]);
+        if (n)
+        {
+            int64_t pts = base_us + (int64_t)(read_pos - base_pos) * 1000000 / rate;
+            int64_t ahead = pcm_alsa_output_delay_us() +
+                            (int64_t)MIX_FRAME_SAMPLES * 1000000 / rate;
+            int64_t error = pts - ahead - mono_us() - offset_us;
+
+            offset_us += error > SNAP_US || error < -SNAP_US ? error
+                                                             : error >> EASE_SHIFT;
+        }
+        read_pos += n;
+    }
+    pthread_mutex_unlock(&lock);
     if (!n)
     {
         n = CHUNK_FRAMES;               /* silence keeps the output open */
         memset(chunk, 0, sizeof chunk);
     }
-    __atomic_store_n(&ring->latency_us, pcm_alsa_output_delay_us() +
-                     (uint32_t)((uint64_t)(MIX_FRAME_SAMPLES + n) * 1000000 / out_rate),
-                     __ATOMIC_RELAXED);
-    ssize_t woke = write(wake_fd, "", 1);  /* full: earlier wake-ups unread */
-    (void)woke;
     *start = chunk;
-    *size = n * TPVA_FRAME_BYTES;
+    *size = n * CHANNELS * sizeof chunk[0];
 }
 
 static const struct mixer_play_cbs play_cbs = { .get_more = get_more };
 
-bool video_audio_open(void)
+void video_audio_open(void)
 {
-    int fd;
-
-    unlink(TPVA_WAKE);
-    if (mkfifo(TPVA_WAKE, 0600) < 0)
-        return false;
-    wake_fd = open(TPVA_WAKE, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    fd = open(TPVA_SHM, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (wake_fd < 0 || fd < 0 || ftruncate(fd, sizeof *ring) < 0)
-    {
-        if (fd >= 0)
-            close(fd);
-        video_audio_close();
-        return false;
-    }
-    ring = mmap(NULL, sizeof *ring, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (ring == MAP_FAILED)
-    {
-        ring = NULL;
-        video_audio_close();
-        return false;
-    }
-    ring->version = TPVA_VERSION;
-    __atomic_store_n(&ring->magic, TPVA_MAGIC, __ATOMIC_RELEASE);  /* last: it's ready */
-
-    pos = 0;
-    out_rate = mixer_get_frequency();
+    rate = mixer_get_frequency();
+    video_audio_flush(0);
+    paused = false;
     mixer_channel_set_amplitude(PCM_MIXER_CHAN_VIDEO, MIX_AMP_UNITY);
     mixer_channel_play_data(PCM_MIXER_CHAN_VIDEO, &play_cbs, NULL, 0);
-    return true;
 }
 
 void video_audio_close(void)
 {
-    if (ring)
+    mixer_channel_stop(PCM_MIXER_CHAN_VIDEO);   /* waits out get_more */
+}
+
+unsigned int video_audio_rate(void)
+{
+    return rate;
+}
+
+size_t video_audio_queued(void)
+{
+    size_t queued;
+
+    pthread_mutex_lock(&lock);
+    queued = write_pos - read_pos;
+    pthread_mutex_unlock(&lock);
+    return queued;
+}
+
+size_t video_audio_space(void)
+{
+    return RING_FRAMES - video_audio_queued();
+}
+
+void video_audio_write(const int16_t *frames, size_t count)
+{
+    pthread_mutex_lock(&lock);
+    if (count > RING_FRAMES - (write_pos - read_pos))
+        count = RING_FRAMES - (write_pos - read_pos);
+    for (size_t i = 0; i < count; i++)
     {
-        mixer_channel_stop(PCM_MIXER_CHAN_VIDEO);   /* waits out get_more */
-        munmap(ring, sizeof *ring);
-        ring = NULL;
+        int16_t *to = &ring[((write_pos + i) % RING_FRAMES) * CHANNELS];
+
+        if (frames)
+            memcpy(to, &frames[i * CHANNELS], CHANNELS * sizeof *to);
+        else
+            memset(to, 0, CHANNELS * sizeof *to);
     }
-    if (wake_fd >= 0)
-    {
-        close(wake_fd);
-        wake_fd = -1;
-    }
-    unlink(TPVA_SHM);
-    unlink(TPVA_WAKE);
+    write_pos += count;
+    pthread_mutex_unlock(&lock);
+}
+
+void video_audio_flush(int64_t pts_us)
+{
+    pthread_mutex_lock(&lock);
+    read_pos = base_pos = write_pos;
+    base_us = held_us = pts_us;
+    started = false;
+    pthread_mutex_unlock(&lock);
+}
+
+void video_clock_start(void)
+{
+    pthread_mutex_lock(&lock);
+    offset_us = held_us - mono_us();
+    started = true;
+    pthread_mutex_unlock(&lock);
+}
+
+void video_clock_pause(bool pause)
+{
+    pthread_mutex_lock(&lock);
+    if (pause && !paused && started)
+        held_us = mono_us() + offset_us;
+    else if (!pause && paused && started)
+        offset_us = held_us - mono_us();
+    paused = pause;
+    pthread_mutex_unlock(&lock);
+}
+
+int64_t video_clock_us(void)
+{
+    int64_t now;
+
+    pthread_mutex_lock(&lock);
+    now = started && !paused ? mono_us() + offset_us : held_us;
+    pthread_mutex_unlock(&lock);
+    return now;
 }

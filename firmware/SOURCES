@@ -254,6 +254,9 @@ target/hosted/sdl/retro-handheld/backlight-target.c
 target/hosted/sdl/retro-handheld/power-target.c
 target/hosted/sdl/retro-handheld/video-target.c
 target/hosted/sdl/retro-handheld/video-audio.c
+target/hosted/sdl/retro-handheld/video-display.c
+target/hosted/sdl/retro-handheld/video-cedar.c
+target/hosted/sdl/retro-handheld/video-soft.c
 target/hosted/sdl/retro-handheld/button-target.c
 target/hosted/sdl/retro-handheld/powermgmt-target.c
 
@@ -344,9 +347,6 @@ font_cache.c
 font.c
 hangul.c
 lru.c
-#ifdef HAVE_SCREENDUMP
-screendump.c
-#endif
 #if LCD_DEPTH == 1
 drivers/lcd-1bit-vert.c
 #elif LCD_DEPTH == 2

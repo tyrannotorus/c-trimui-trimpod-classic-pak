@@ -6,5 +6,3 @@ export CAPACITY_STATUS="/sys/class/power_supply/battery/capacity"
 export BL_TYPE="TYPE2"
 export SYSFS_BL_BRIGHTNESS="/sys/class/backlight/backlight/brightness"
 export SYSFS_BL_POWER="/sys/class/backlight/backlight/bl_power"
-# Zoom value
-ZOOMVAL="2"

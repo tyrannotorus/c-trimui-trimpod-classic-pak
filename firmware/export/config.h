@@ -470,6 +470,15 @@ Lyre prototype 1 */
 
 
 
+/* The range LCD_WIDTH can take, for #if and buffer sizes: a target that picks
+ * its width at runtime sets these; otherwise both are LCD_WIDTH. */
+#ifndef LCD_MIN_WIDTH
+#define LCD_MIN_WIDTH LCD_WIDTH
+#endif
+#ifndef LCD_MAX_WIDTH
+#define LCD_MAX_WIDTH LCD_WIDTH
+#endif
+
 #ifndef CONFIG_ORIENTATION
 #if LCD_HEIGHT > LCD_WIDTH
 #define CONFIG_ORIENTATION SCREEN_PORTRAIT
@@ -727,8 +736,6 @@ Lyre prototype 1 */
 #define PCM_SW_VOLUME_UNBUFFERED /* pcm driver itself is buffered */
 #define PCM_SW_VOLUME_FRACBITS  (16)
 #endif /* default SDL SW volume conditions */
-
-#define HAVE_SCREENDUMP
 
 /* Trimpod: perceptual volume ON -- the rocker steps and the bar both move in
  * equal perceived-loudness increments (volume_adjust_mode=perceptual,

@@ -365,7 +365,7 @@ int kbd_input(char* text, int buflen, ucschar_t *kbd)
             const unsigned char *p;
             int len = 0;
 
-#if LCD_WIDTH >= 160 && LCD_HEIGHT >= 96
+#if LCD_MIN_WIDTH >= 160 && LCD_HEIGHT >= 96
             struct screen *sc = &screens[l];
 
             if (sc->getwidth() >= 160 && sc->getheight() >= 96)
@@ -383,8 +383,8 @@ int kbd_input(char* text, int buflen, ucschar_t *kbd)
                 pm->max_line_len = 26;
             }
             else
-#endif /* LCD_WIDTH >= 160 && LCD_HEIGHT >= 96 */
-#if (LCD_WIDTH == 128 && LCD_HEIGHT == 64) || (LCD_WIDTH == 96 && LCD_HEIGHT == 96)
+#endif /* LCD_MIN_WIDTH >= 160 && LCD_HEIGHT >= 96 */
+#if (LCD_MIN_WIDTH == 128 && LCD_HEIGHT == 64) || (LCD_MIN_WIDTH == 96 && LCD_HEIGHT == 96)
 /*    CLIP PLUS & XDUOO X3                  ||  CLIP ZIP*/
             {
                 p = "ABCDEFG !?\" $%+'\n"
@@ -407,7 +407,7 @@ int kbd_input(char* text, int buflen, ucschar_t *kbd)
                     "ÓÒÔÕÖØ ÇÐÞÝßÙÚÛÜ\n"
                     "òóôõöø çðþýÿùúûü";
 
-#if ((LCD_WIDTH == 128 && LCD_HEIGHT == 64))
+#if ((LCD_MIN_WIDTH == 128 && LCD_HEIGHT == 64))
                 pm->default_lines = 4;
 #else
                 pm->default_lines = 8;
