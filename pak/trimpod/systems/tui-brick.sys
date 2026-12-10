@@ -2,7 +2,6 @@
 export BATTERY_STATUS="/sys/class/power_supply/axp2202-battery/status"
 export POWER_STATUS="/sys/class/power_supply/axp2202-usb/online"
 export CAPACITY_STATUS="/sys/class/power_supply/axp2202-battery/capacity"
-export PMIC_REGMAP="/sys/kernel/debug/regmap/6-0034/registers"
 # NextUI SettingsV11 audiosink field
 export SHM_AUDIOSINK_OFF=112
 # Backlight paths

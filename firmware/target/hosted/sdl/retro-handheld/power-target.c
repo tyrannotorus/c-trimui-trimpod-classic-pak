@@ -433,9 +433,10 @@ void retrohh_cpu_apply_saved(void)
 }
 
 /* ---- Trimpod: Charge Limit (Settings -> Power) --------------------------- *
- * Caps charging at a target % by toggling the AXP2202 charger-enable bit
- * (regmap reg 0x19 bit 1) -- the same mechanism as the standalone Battery Care
- * app, but in-process (no daemon) and only while Trimpod runs. A 60s poll
+ * Caps charging at a target % by toggling the AXP2202 charger-enable bit (reg
+ * 0x19 bit 1, via axp_reg: the regmap debugfs file is read-only on H700) -- the
+ * same mechanism as the standalone Battery Care app, but in-process (no daemon)
+ * and only while Trimpod runs. A 60s poll
  * thread does the read-modify-write with 5% hysteresis. launch.sh re-enables
  * the charger on exit (unless the daemon is running) so quitting never leaves
  * charging capped -- even on SIGKILL, which the in-app path can't catch.
@@ -450,6 +451,7 @@ void retrohh_cpu_apply_saved(void)
 #define BATT_USB_FILE     "/sys/class/power_supply/axp2202-usb/online"
 #define BATT_TARGET_FILE  ROCKBOX_DIR "/charge_limit.txt"
 #define BATT_DAEMON_PID   "/tmp/battery-care-daemon.pid"
+#define BATT_AXP_REG      "/sys/class/axp/axp_reg"  /* "0xRR" selects, "0xRRVV" writes */
 #define BATT_CHARGER_BIT  0x02   /* reg 0x19 bit 1 = charger enable */
 #define BATT_HYST         5      /* re-enable when cap <= target - HYST */
 #define BATT_OFF          100    /* target == 100 -> no cap (shown "100%") */
@@ -459,14 +461,6 @@ void retrohh_cpu_apply_saved(void)
  * 50, so the in-app range is 75..100 in steps of 5, default 100 = Off. */
 #define BATT_MIN          75
 #define BATT_STEP         5
-
-/* The PMIC's regmap ($PMIC_REGMAP from the .sys file); "" = none. */
-static const char *batt_regs(void)
-{
-    const char *p = getenv("PMIC_REGMAP");
-
-    return p ? p : "";
-}
 
 /* Clamp to [BATT_MIN, BATT_OFF] and snap to the step grid (mirrors the Battery
  * Care app's clamp_step). */
@@ -512,28 +506,33 @@ static bool batt_daemon_running(void)
     return strstr(buf, "battery-care-daemon") != NULL;
 }
 
+static bool batt_axp_write(unsigned v)
+{
+    FILE *f = fopen(BATT_AXP_REG, "we");
+    if (!f)
+        return false;
+    bool ok = fprintf(f, "0x%x\n", v) > 0;
+    return fclose(f) == 0 && ok;
+}
+
 /* reg 0x19 as an int, or -1 on any failure (so callers never write a value
  * derived from a bad read). */
 static int batt_read_reg19(void)
 {
-    FILE *f = fopen(batt_regs(), "re");
+    if (!batt_axp_write(0x19))
+        return -1;
+    FILE *f = fopen(BATT_AXP_REG, "re");
     if (!f)
         return -1;
-    char line[64];
-    int v = -1;
-    while (fgets(line, sizeof line, f))
-        if (strncmp(line, "19:", 3) == 0) { v = (int)strtol(line + 3, NULL, 16); break; }
+    unsigned reg, val;
+    bool ok = fscanf(f, "REG[%x]=%x", &reg, &val) == 2 && reg == 0x19;
     fclose(f);
-    return v;
+    return ok ? (int)(val & 0xff) : -1;
 }
 
-static void batt_write_reg19(int v)
+static bool batt_write_reg19(int v)
 {
-    FILE *f = fopen(batt_regs(), "we");
-    if (!f)
-        return;
-    fprintf(f, "19 %02x\n", v & 0xff);
-    fclose(f);
+    return batt_axp_write(0x1900 | (v & 0xff));
 }
 
 /* Always safe to call: ensure the charger bit is set (charging enabled). */
@@ -613,8 +612,10 @@ void retrohh_charge_limit_init(void)
         return;                      /* never start the loop -- daemon owns it */
     }
 
-    /* Need a root-writable regmap + readable capacity, or the feature can't run. */
-    if (access(batt_regs(), W_OK) != 0 || access(BATT_CAP_FILE, R_OK) != 0)
+    /* Needs the battery level and a register that takes writes (root passes
+     * access(W_OK) regardless, so write its own value back). */
+    int reg = batt_read_reg19();
+    if (reg < 0 || !batt_write_reg19(reg) || access(BATT_CAP_FILE, R_OK) != 0)
     {
         batt_available = false;
         return;

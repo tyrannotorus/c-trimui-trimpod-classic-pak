@@ -129,11 +129,12 @@ cleanup() {
   # in-app Charge Limit had disabled it -- guaranteed even on SIGKILL of the
   # binary, which the in-app code can't catch.  Skipped when the standalone
   # Battery Care daemon is running, since it owns the bit (the two never fight).
-  BC_REGS="$PMIC_REGMAP"
+  AXP=/sys/class/axp/axp_reg
   BC_PID=$(cat /tmp/battery-care-daemon.pid 2>/dev/null)
-  if [ -f "$BC_REGS" ] && ! { [ -n "$BC_PID" ] && tr -d '\0' < "/proc/$BC_PID/cmdline" 2>/dev/null | grep -q battery-care-daemon; }; then
-    bcval=$(grep '^19:' "$BC_REGS" 2>/dev/null | awk '{print $2}')
-    [ -n "$bcval" ] && printf '19 %02x\n' "$(( 0x$bcval | 2 ))" > "$BC_REGS" 2>/dev/null
+  if [ -f "$AXP" ] && ! { [ -n "$BC_PID" ] && tr -d '\0' < "/proc/$BC_PID/cmdline" 2>/dev/null | grep -q battery-care-daemon; }; then
+    echo 0x19 > "$AXP" 2>/dev/null
+    bcval=$(sed -n 's/^REG\[0x19\]=0x\([0-9a-fA-F]*\)$/\1/p' "$AXP" 2>/dev/null)
+    [ -n "$bcval" ] && printf '0x19%02x\n' "$(( 0x$bcval | 2 ))" > "$AXP" 2>/dev/null
   fi
   # The app powers the panel off while dark; an exit from there must not hand
   # NextUI a dead screen.  "enable" is a no-op on a panel that is already on.
