@@ -71,13 +71,17 @@ start() {
     echo Trimpod > "$G/strings/0x409/serialnumber"
     echo MTP > "$C/strings/0x409/configuration"
   fi
-  echo "Trimpod Classic" > "$G/strings/0x409/product"
+  name=$(cat "$BIN/device_name.txt" 2>/dev/null)   # Settings > About > Device Name
+  [ -n "$name" ] || name="Trimpod Classic"
+  echo "$name" > "$G/strings/0x409/product"
   mkdir -p "$G/functions/ffs.mtp" "$FFS"
   mount -t functionfs mtp "$FFS"
   ln -s "$G/functions/ffs.mtp" "$C/ffs.mtp"
   [ -e /dev/usb-ffs/adb/ep1 ] && [ -d "$G/functions/ffs.adb" ] &&
     ln -s "$G/functions/ffs.adb" "$C/ffs.adb"
-  { cat "$BIN/umtprd.conf"; echo "manufacturer \"$MTP_MANUFACTURER\""; } > "$S/umtprd.conf"
+  { cat "$BIN/umtprd.conf"
+    echo "manufacturer \"$MTP_MANUFACTURER\""
+    echo "product \"$name\""; } > "$S/umtprd.conf"
   "$BIN/umtprd" -conf "$S/umtprd.conf" > /tmp/umtprd.log 2>&1 9>&- &
   echo $! > "$S/pid"
   # The UDC takes the gadget only once umtprd has written its descriptors.

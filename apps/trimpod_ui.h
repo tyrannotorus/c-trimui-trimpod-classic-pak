@@ -45,8 +45,15 @@ bool trimpod_confirm(const char *question, const char *detail);
  * out with B.  Blocking. */
 int trimpod_context_menu(const char *title, const char *const *items, int count);
 
-/* The About screen: a credits reel that drifts up and down on its own (B leaves).
- * Blocking. */
+/* The player's name: the main menu title and its MTP name (Settings > About >
+ * Device Name).  The app name until the user sets one. */
+const char *trimpod_device_name(void);
+
+/* Rename the player with the on-screen keyboard (MENUITEM_FUNCTION target). */
+int trimpod_device_name_page(void);
+
+/* The Credits screen (Settings > About): a credits reel that drifts up and
+ * down on its own (B leaves).  Blocking. */
 void trimpod_about(void);
 
 /* Pre-fault the About reel's glyphs into the font cache at startup, so the first

@@ -17882,3 +17882,17 @@
     *: "Stretch"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_TRIMPOD_DEVICE_NAME
+  desc: Trimpod Settings > About row: rename the player (main menu title, MTP name)
+  user: core
+  <source>
+    *: "Device Name"
+  </source>
+  <dest>
+    *: "Device Name"
+  </dest>
+  <voice>
+    *: "Device Name"
+  </voice>
+</phrase>
