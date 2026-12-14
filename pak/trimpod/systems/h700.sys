@@ -19,3 +19,9 @@ export SHM_AUDIOSINK_OFF=44
 export DIGITAL_VOLUME_LOUDEST=63
 # Clamshell lid hall sensor (1 open, 0 closed); absent on models without a lid
 export LID_SWITCH="/sys/class/power_supply/axp2202-battery/hallkey"
+# USB gadget for MTP file transfer (mtp.sh; stock Anbernic OS has none, so it
+# builds this one)
+export MTP_GADGET="/sys/kernel/config/usb_gadget/g1"
+export MTP_MANUFACTURER="Anbernic"
+export UDC_STATE="/sys/class/udc/5100000.udc-controller/state"
+export UDC_IRQ="sunxi_usb_udc"
