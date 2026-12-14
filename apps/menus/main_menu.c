@@ -107,10 +107,23 @@ MAKE_MENU(manage_settings, ID2P(LANG_MANAGE_MENU), NULL, Icon_Config,
 /**********************************/
 
 
-/* About: a self-scrolling credits reel (B exits). */
-static int trimpod_about_page(void)
+/* Credits: a self-scrolling credits reel (B exits). */
+static int trimpod_credits_page(void)
 {
     trimpod_about();
+    return 0;
+}
+
+/* About: Device Name (rename via the keyboard) and Credits. */
+MENUITEM_FUNCTION(tp_about_name, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_DEVICE_NAME),
+                  trimpod_device_name_page, NULL, Icon_NOICON);
+MENUITEM_FUNCTION(tp_about_credits, MENU_SHOW_CHEVRON, ID2P(LANG_CREDITS),
+                  trimpod_credits_page, NULL, Icon_NOICON);
+MAKE_MENU(trimpod_about_menu, ID2P(LANG_TRIMPOD_ABOUT), NULL, Icon_Submenu_Entered,
+          &tp_about_name, &tp_about_credits);
+static int trimpod_about_page(void)
+{
+    do_menu(&trimpod_about_menu, NULL, NULL, false);
     return 0;
 }
 

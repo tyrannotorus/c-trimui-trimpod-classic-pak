@@ -17,5 +17,6 @@ export LCD_OFF_COMMAND="disable"
 export LCD_ON_COMMAND="enable"
 # USB gadget for MTP file transfer (mtp.sh adds umtprd beside adb)
 export MTP_GADGET="/sys/kernel/config/usb_gadget/g1"
+export MTP_MANUFACTURER="TrimUI"
 export UDC_STATE="/sys/class/udc/5100000.udc-controller/state"
 export UDC_IRQ="sunxi_usb_udc"

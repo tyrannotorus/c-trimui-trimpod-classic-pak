@@ -34,6 +34,7 @@
 #include "misc.h"
 #include "trimpod_ui.h"
 #include "trimpod_page.h"
+#include "trimpod_keyboard.h"
 
 /* ---- header legend standard ------------------------------------------- */
 
@@ -264,11 +265,11 @@ int trimpod_context_menu(const char *title, const char *const *items, int count)
 }
 
 
-/* ---- About: an auto-scrolling iPod-style credit reel.  Same chrome as every
- * other page (themed "About" title + slide transition); the body is a centred
- * reel of credits that drifts up and down on its own.  Each credit is a role
- * caption in flanking hairlines, the name, then its URL in the smaller font
- * (long URLs wrap at '/').  B leaves. ----------------------------------- */
+/* ---- Credits (Settings > About): an auto-scrolling iPod-style credit reel.
+ * Same chrome as every other page (themed title + slide transition); the body
+ * is a centred reel of credits that drifts up and down on its own.  Each
+ * credit is a role caption in flanking hairlines, the name, then its URL in
+ * the smaller font (long URLs wrap at '/').  B leaves. ------------------ */
 
 #define ABOUT_SCROLL_PXPS 16                          /* drift speed, px/sec */
 #define ABOUT_URL_FONT    FONT_DIR "/18-ChicagoFLF.fnt"
@@ -281,7 +282,7 @@ struct about_line { const char *text; enum about_kind kind; };
 
 static const struct about_line about_lines[] = {
     { "Trimpod Classic",     AB_TITLE },
-    { "v1.1.1",              AB_SUB   },
+    { "v1.1.2",              AB_SUB   },
     { NULL,                  AB_GAP   },
     { "MADE BY",             AB_CAP   },
     { "Werewolf Camp",       AB_NAME  },
@@ -508,7 +509,7 @@ void trimpod_about(void)
     {
         .base = { .vt = &about_vtable, .context = CONTEXT_STD,
                   .allowed = about_allowed,
-                  .title = (const char *)str(LANG_TRIMPOD_ABOUT),
+                  .title = (const char *)str(LANG_CREDITS),
                   .animated = true, .no_header_refresh = true },
         .start_tick  = current_tick,
         .header_done = false,
@@ -527,6 +528,58 @@ void trimpod_about(void)
     s->setfont(FONT_UI);
     if (fid != FONT_UI)
         font_unload(fid);
+}
+
+/* ---- Device Name: the main menu title, and the player's name on a computer
+ * over MTP (mtp.sh reads the same file).  No file = the app name. ---------- */
+
+#define DEVICE_NAME_FILE ROCKBOX_DIR "/device_name.txt"
+
+static char device_name[32];
+
+const char *trimpod_device_name(void)
+{
+    if (!device_name[0])
+    {
+        int fd = open(DEVICE_NAME_FILE, O_RDONLY);
+        int n = fd >= 0 ? read(fd, device_name, sizeof device_name - 1) : 0;
+        if (fd >= 0)
+            close(fd);
+        device_name[n > 0 ? n : 0] = '\0';
+        device_name[strcspn(device_name, "\n")] = '\0';
+        if (!device_name[0])
+            strlcpy(device_name, str(LANG_ROCKBOX_TITLE), sizeof device_name);
+    }
+    return device_name;
+}
+
+int trimpod_device_name_page(void)
+{
+    char name[sizeof device_name];
+    strlcpy(name, trimpod_device_name(), sizeof name);
+    if (trimpod_kbd_input(name, sizeof name) != 0)
+        return 0;
+
+    char *s = name + strspn(name, " ");
+    int len = strlen(s);
+    while (len > 0 && s[len - 1] == ' ')
+        s[--len] = '\0';
+
+    if (!len || !strcmp(s, str(LANG_ROCKBOX_TITLE)))
+    {
+        remove(DEVICE_NAME_FILE);
+        strlcpy(device_name, str(LANG_ROCKBOX_TITLE), sizeof device_name);
+        return 0;
+    }
+    int fd = open(DEVICE_NAME_FILE, O_WRONLY|O_CREAT|O_TRUNC, 0666);
+    if (fd >= 0)
+    {
+        write(fd, s, len);
+        write(fd, "\n", 1);
+        close(fd);
+    }
+    strlcpy(device_name, s, sizeof device_name);
+    return 0;
 }
 
 /* ---- Message page: a static block of text rows.  Same chrome as every other

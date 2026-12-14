@@ -41,6 +41,7 @@
 #include "trimpod_library_browse.h"
 #include "trimpod_playlists.h"
 #include "trimpod_mainmenu.h"
+#include "trimpod_ui.h"            /* trimpod_device_name: the title */
 #include "trimpod_page.h"          /* trimpod_home_pending (hold-BACK -> root) */
 #include "trimpod_transition.h"    /* arm a single back-slide when homing */
 
@@ -472,6 +473,7 @@ static int trimpod_root_run(int last)
 
     root_menu_.flags = MENU_HAS_DESC | MT_MENU | MENU_ITEM_COUNT(n);
     root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
+    root_menu_desc.desc = (unsigned char *)trimpod_device_name();   /* title */
     root_menu_.callback_and_desc = &root_menu_desc;
 
     /* highlight the row we came back from (matched by its GO_TO_* value) */
