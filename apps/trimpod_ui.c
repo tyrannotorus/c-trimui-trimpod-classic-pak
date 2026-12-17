@@ -282,7 +282,7 @@ struct about_line { const char *text; enum about_kind kind; };
 
 static const struct about_line about_lines[] = {
     { "Trimpod Classic",     AB_TITLE },
-    { "v1.1.2",              AB_SUB   },
+    { "v1.1.3",              AB_SUB   },
     { NULL,                  AB_GAP   },
     { "MADE BY",             AB_CAP   },
     { "Werewolf Camp",       AB_NAME  },
@@ -531,52 +531,69 @@ void trimpod_about(void)
 }
 
 /* ---- Device Name: the main menu title, and the player's name on a computer
- * over MTP (mtp.sh reads the same file).  No file = the app name. ---------- */
+ * over MTP (mtp.sh reads the same file).  No file = the app name; an empty
+ * file = blank (no title; MTP still uses the app name). -------------------- */
 
 #define DEVICE_NAME_FILE ROCKBOX_DIR "/device_name.txt"
 
-static char device_name[32];
+static char device_name[32];        /* "" = blank */
+static bool device_name_loaded;
+
+static char *trim_spaces(char *s)
+{
+    s += strspn(s, " ");
+    int len = strlen(s);
+    while (len > 0 && s[len - 1] == ' ')
+        s[--len] = '\0';
+    return s;
+}
+
+static void device_name_load(void)
+{
+    if (device_name_loaded)
+        return;
+    device_name_loaded = true;
+
+    int fd = open(DEVICE_NAME_FILE, O_RDONLY);
+    if (fd < 0)
+    {
+        strlcpy(device_name, str(LANG_ROCKBOX_TITLE), sizeof device_name);
+        return;
+    }
+    char buf[sizeof device_name];
+    int n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    buf[n > 0 ? n : 0] = '\0';
+    buf[strcspn(buf, "\n")] = '\0';
+    strlcpy(device_name, trim_spaces(buf), sizeof device_name);
+}
 
 const char *trimpod_device_name(void)
 {
-    if (!device_name[0])
-    {
-        int fd = open(DEVICE_NAME_FILE, O_RDONLY);
-        int n = fd >= 0 ? read(fd, device_name, sizeof device_name - 1) : 0;
-        if (fd >= 0)
-            close(fd);
-        device_name[n > 0 ? n : 0] = '\0';
-        device_name[strcspn(device_name, "\n")] = '\0';
-        if (!device_name[0])
-            strlcpy(device_name, str(LANG_ROCKBOX_TITLE), sizeof device_name);
-    }
-    return device_name;
+    device_name_load();
+    return device_name[0] ? device_name : " ";  /* "" shows the theme's fallback */
 }
 
 int trimpod_device_name_page(void)
 {
     char name[sizeof device_name];
-    strlcpy(name, trimpod_device_name(), sizeof name);
+    device_name_load();
+    strlcpy(name, device_name, sizeof name);
     if (trimpod_kbd_input(name, sizeof name) != 0)
         return 0;
 
-    char *s = name + strspn(name, " ");
-    int len = strlen(s);
-    while (len > 0 && s[len - 1] == ' ')
-        s[--len] = '\0';
-
-    if (!len || !strcmp(s, str(LANG_ROCKBOX_TITLE)))
-    {
+    char *s = trim_spaces(name);
+    if (!strcmp(s, str(LANG_ROCKBOX_TITLE)))
         remove(DEVICE_NAME_FILE);
-        strlcpy(device_name, str(LANG_ROCKBOX_TITLE), sizeof device_name);
-        return 0;
-    }
-    int fd = open(DEVICE_NAME_FILE, O_WRONLY|O_CREAT|O_TRUNC, 0666);
-    if (fd >= 0)
+    else
     {
-        write(fd, s, len);
-        write(fd, "\n", 1);
-        close(fd);
+        int fd = open(DEVICE_NAME_FILE, O_WRONLY|O_CREAT|O_TRUNC, 0666);
+        if (fd >= 0)
+        {
+            write(fd, s, strlen(s));
+            write(fd, "\n", 1);
+            close(fd);
+        }
     }
     strlcpy(device_name, s, sizeof device_name);
     return 0;

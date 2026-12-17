@@ -46,7 +46,7 @@ bool trimpod_confirm(const char *question, const char *detail);
 int trimpod_context_menu(const char *title, const char *const *items, int count);
 
 /* The player's name: the main menu title and its MTP name (Settings > About >
- * Device Name).  The app name until the user sets one. */
+ * Device Name).  The app name until the user sets one; " " when set blank. */
 const char *trimpod_device_name(void);
 
 /* Rename the player with the on-screen keyboard (MENUITEM_FUNCTION target). */

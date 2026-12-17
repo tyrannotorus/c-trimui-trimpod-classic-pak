@@ -809,6 +809,8 @@ void settings_apply(bool read_disk)
     backlight_set_fade_in(global_settings.backlight_fade_in);
     backlight_set_fade_out(global_settings.backlight_fade_out);
 #endif
+    if (global_settings.poweroff)     /* Idle Poweroff: 30 s..10 min, or Never */
+        global_settings.poweroff = MIN(MAX(global_settings.poweroff, 30), 600);
     set_poweroff_timeout(global_settings.poweroff);
 
 #if BATTERY_CAPACITY_INC > 0
