@@ -72,7 +72,7 @@ start() {
     echo MTP > "$C/strings/0x409/configuration"
   fi
   name=$(cat "$BIN/device_name.txt" 2>/dev/null)   # Settings > About > Device Name
-  [ -n "$name" ] || name="Trimpod Classic"
+  case "$name" in *[!\ ]*) ;; *) name="Trimpod Classic" ;; esac   # none or blank
   echo "$name" > "$G/strings/0x409/product"
   mkdir -p "$G/functions/ffs.mtp" "$FFS"
   mount -t functionfs mtp "$FFS"
