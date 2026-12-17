@@ -140,6 +140,9 @@ static const int timeout_sec_common[] = {-1,0,1,2,3,4,5,6,7,8,9,10,15,20,25,30,
 /* Trimpod "Auto Screen Off" timeouts: Never (0), 5s steps up to 1 min, then 2/5/10 min. */
 static const int auto_screen_off_values[] =
     { 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 120, 300, 600 };
+/* Trimpod "Idle Poweroff": Never (0), 30s minimum, up to 10 min. */
+static const int idle_poweroff_values[] =
+    { 0, 30, 35, 40, 45, 50, 55, 60, 120, 300, 600 };
 /* Trimpod "Visualization Transition": seconds each preset shows before switching;
  * 0 = "Never" (hold the preset until the user manually changes it). */
 static const int viz_transition_values[] = { 0, 5, 10, 15, 20, 30, 45, 60, 75, 90 };
@@ -620,12 +623,12 @@ const struct settings_list settings[] = {
         "time format", "24hour,12hour", NULL, 2,
         ID2P(LANG_24_HOUR_CLOCK), ID2P(LANG_12_HOUR_CLOCK)),
     /* system */
-    /* Idle Power Off: same value list + label format as Display Poweroff
-     * (backlight_timeout); value is seconds, 0 = "Never". */
+    /* Idle Power Off: seconds, 0 = "Never".  Arbitrary values load so that
+     * settings_apply can clamp old ones (5-25 s) up to 30 s. */
     TABLE_SETTING_LIST(F_TIME_SETTING | F_ALLOW_ARBITRARY_VALS,
                 poweroff, LANG_POWEROFF_IDLE, 0, "idle poweroff",
                 off_on, UNIT_SEC, formatter_time_unit_0_is_never,
-                set_poweroff_timeout, 16, auto_screen_off_values),
+                set_poweroff_timeout, 11, idle_poweroff_values),
     /* Trimpod visualizer: idle-on-WPS seconds before auto-starting (0 = Never),
      * and how long each preset shows before switching.  Same value list/format
      * as Display Poweroff; read directly (no apply callback needed). */
