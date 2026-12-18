@@ -21,30 +21,7 @@ Trimpod Classic is an iPod classic-inspired, offline music player built for the 
 # Anbernic Devices (H700 chipsets)
 1. Install via the [NextUI's](https://github.com/LoveRetro/NextUI) [Pak Store](https://github.com/LoveRetro/nextui-pak-store).
  
-## Build
-
-Cross-compiled in the NextUI `tg5040` Docker toolchain. Needs `docker` (and `adb` to deploy).
-
-```sh
-./build.sh      # cross-compile Rockbox -> build-trimpod/trimpod (+ the runtime zip)
-./package.sh    # assemble dist/Trimpod.pak (+ dist/Trimpod.pak.zip)
-
-# Deploy: clear the destination FIRST. `adb push <dir> <existing-dir>` nests the
-# source inside it (you'd get "Trimpod Classic.pak/Trimpod.pak/...") and leaves
-# stale files behind; removing it first makes the push land at the pak root.
-PAK="/mnt/SDCARD/Tools/tg5040/Trimpod Classic.pak"
-adb shell "rm -rf \"$PAK\"" && adb push dist/Trimpod.pak "$PAK"
-```
-
-`./build.sh clean` forces a fresh reconfigure. A full pak deploy resets on-device settings — the live
-config (`trimpod/config.cfg`) is bind-mounted from inside the pak, so replacing it restores defaults.
-For code-only changes, push just the rebuilt binary (`trimpod/trimpod`) instead of the whole pak.
-
-## License and Credits
-
-Trimpod Classic is an independent build of [Rockbox](https://github.com/Rockbox/rockbox) and is
-licensed under the **GNU General Public License v2.0**.
-
+# License and Credits
 - **Rockbox** — the firmware this is built from. GPLv2.
 - **projectM** — the Milkdrop-compatible visualizer engine ([projectM-visualizer/projectm](https://github.com/projectM-visualizer/projectm)). LGPL 2.1.
 - **Cream of the Crop** — the bundled Milkdrop preset pack ([presets-cream-of-the-crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop)).
