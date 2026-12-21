@@ -56,8 +56,6 @@ struct trimpod_page
     bool no_arm_back;       /* on exit, do NOT arm a back slide (the page is not
                              * "returning to a parent"; the next screen slides
                              * itself in) */
-    bool no_enter_anim;     /* on enter, render with no slide (e.g. the very
-                             * first screen at app launch) */
     bool no_header_refresh; /* skip the per-frame status-bar refresh in the run
                              * loop -- for animated pages that redraw at a high
                              * rate (e.g. Now Playing) and refresh the header

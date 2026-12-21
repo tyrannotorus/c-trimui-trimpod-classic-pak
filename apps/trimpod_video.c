@@ -240,7 +240,6 @@ static void panel_viewport(struct screen *display, int x, int y, int w, int h)
     vp.y = y;
     vp.width = w;
     vp.height = h;
-    vp.font = FONT_UI;
     vp.fg_pattern = global_settings.fg_color;
     vp.bg_pattern = global_settings.bg_color;
     display->set_viewport(&vp);
@@ -486,7 +485,8 @@ static void run_session(void)
 
             action = command == MEDIA_KEY_NEXT ? ACTION_TP_CHAP_NEXT :
                      command == MEDIA_KEY_PREV ? ACTION_TP_CHAP_PREV :
-                                                 ACTION_WPS_PLAY;
+                     media_key_toggles(command, v.paused) ? ACTION_WPS_PLAY :
+                                                            ACTION_NONE;
         }
 
         if (action & SYS_EVENT)

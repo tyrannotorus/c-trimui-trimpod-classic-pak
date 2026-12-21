@@ -721,7 +721,7 @@ static enum trimpod_page_result wps_page_on_action(struct trimpod_page *p,
                 play_hop(1);
                 break;
 
-            /* L2 / R2: previous / next chapter (m4b audiobooks; no-op when
+            /* L2 / R2: previous / next chapter (files with chapters; no-op when
              * the track has no chapters). */
             case ACTION_TP_CHAP_PREV:
             case ACTION_TP_CHAP_NEXT:
@@ -815,13 +815,13 @@ long gui_wps_show(void)
             .vt                = &wps_page_vtable,
             .context           = CONTEXT_WPS,
             /* Slide in like every other page (only the very first screen at app
-             * launch skips it).  The slide can flicker or show missing data
-             * while a track loads -- the destination frame is captured before
-             * id3 is ready; left visible rather than hidden by snapping. */
-            .no_enter_anim     = trimpod_transition_first_screen(),
+             * launch skips it, in trimpod_page_run).  The slide can flicker or
+             * show missing data while a track loads -- the destination frame is
+             * captured before id3 is ready; left visible rather than hidden by
+             * snapping. */
             .no_arm_back       = true,  /* B arms its own back slide to browser */
             .no_header_refresh = true,  /* the skin engine owns the SBS header */
-            .animated          = true,  /* counters/EQ/spectrum/viz repaint live */
+            .animated          = true,  /* counters/spectrum/viz repaint live */
         },
         .result        = GO_TO_ROOT,
         .restore       = true,

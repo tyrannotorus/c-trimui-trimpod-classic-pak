@@ -362,9 +362,11 @@ enum {
     ACTION_USB_HID_LAST, /* Place holder */
 
     ACTION_TP_HOME, /* Trimpod: hold BACK -> jump to the main menu (home) */
-    ACTION_TP_CHAP_PREV, /* Trimpod: L2 -> previous chapter (m4b audiobooks) */
-    ACTION_TP_CHAP_NEXT, /* Trimpod: R2 -> next chapter (m4b audiobooks) */
+    ACTION_TP_CHAP_PREV, /* Trimpod: L2 -> previous chapter (files with chapters) */
+    ACTION_TP_CHAP_NEXT, /* Trimpod: R2 -> next chapter (files with chapters) */
     ACTION_TP_VIDEO_ASPECT, /* Trimpod: X -> next video aspect ratio */
+    ACTION_TP_MOVE_PREV, /* Trimpod: UP with A held -> move a row up (MENU_MOVABLE) */
+    ACTION_TP_MOVE_NEXT, /* Trimpod: DOWN with A held -> move it down */
 
     LAST_ACTION_PLACEHOLDER, /* custom actions should be this + something */
 };

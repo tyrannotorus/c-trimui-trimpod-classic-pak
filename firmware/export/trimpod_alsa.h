@@ -31,6 +31,10 @@
  * NextUI is not running. */
 int trimpod_audio_sink(void);
 
+/* The sink the PCM writer last found (polled twice a second): cheap enough
+ * for every header redraw. */
+int trimpod_audio_route(void);
+
 /* Card index of the USB audio device, or -1 if there is none. */
 int trimpod_usb_card(void);
 
@@ -49,6 +53,10 @@ void trimpod_alsa_forget_sink(void);
 /* NextUI may have set its volume on the output: the next volume set
  * re-applies Trimpod's to every stage, speaker baseline included. */
 void trimpod_alsa_volume_overwritten(void);
+
+/* The sound now goes to another output: puts Trimpod's volume on it, before
+ * anything is played there.  Called by the PCM writer thread. */
+void trimpod_alsa_sink_changed(void);
 
 /* Stop the PCM writer thread and release the device.  Called from
  * audiohw_close() during shutdown. */

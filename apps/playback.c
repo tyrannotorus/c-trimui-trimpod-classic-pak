@@ -31,7 +31,8 @@
 #include "codec_thread.h"
 #include "metadata.h"
 #include "cuesheet.h"
-#include "trimpod_m4b.h"
+#include "trimpod_chapters.h"
+#include "trimpod_bookmarks.h"
 #include "buffering.h"
 #include "playlist.h"
 #include "abrepeat.h"
@@ -1113,11 +1114,10 @@ static void audio_playlist_track_finish(void)
     struct mp3entry *ply_id3 = id3_get(PLAYING_ID3);
     struct mp3entry *id3 = valid_mp3entry(ply_id3);
 
-    /* Trimpod: on natural playlist end the global resume info is reset (the
-       NULL below), but the m4b store must still see the final position so a
-       book that plays to the end clears its saved position. */
-    if (filling == STATE_ENDED)
-        trimpod_m4b_resume_note(id3);
+    /* Trimpod: the file keeps its place (trimpod_bookmarks.c) -- also at
+       the playlist's natural end, where the global resume info below is
+       reset (the NULL), so a file played to the end forgets its place. */
+    trimpod_bookmarks_note(id3);
 
     playlist_update_resume_info(filling == STATE_ENDED ? NULL : id3);
     if (id3)
@@ -1298,6 +1298,9 @@ static void buf_read_cuesheet(int handle_id)
         return;
 
     bufread(handle_id, sizeof (struct cuesheet), cue);
+    /* Trimpod: the copy's place is in its own tracks, not in the one it was
+       copied from (the buffer's, or the chapter reader's) */
+    cue->curr_track = cue->tracks + cue->curr_track_idx;
 }
 
 /* Backend to peek/current/next track metadata interface functions -
@@ -1418,6 +1421,12 @@ static bool audio_start_codec(bool auto_skip)
     }
 
 
+    /* Trimpod: a file in the Podcasts or Audiobooks folders that was given no
+       start point of its own starts at its place -- where stock Rockbox asked
+       its tag database for an autoresume point */
+    if (!(cur_id3->elapsed || cur_id3->offset))
+        trimpod_bookmarks_apply(cur_id3);
+
     /* Rewind the required amount - if an autoresume was done, this also rewinds
        that by the setting's amount
 
@@ -1472,35 +1481,29 @@ static bool audio_load_cuesheet(struct track_info *infop,
         struct cuesheet_file cue_file;
 
         bool have_cue_file = look_for_cuesheet_file(track_id3, &cue_file);
-        /* Trimpod: no sidecar .cue -- m4b audiobooks get their embedded
-           chapters extracted into the same cuesheet machinery. */
-        bool try_m4b = !have_cue_file && trimpod_is_m4b(track_id3->path);
+        /* Trimpod: with no .cue, the chapters the file's own tags carry */
+        const struct cuesheet *chapters =
+            have_cue_file ? NULL : trimpod_chapters_load(track_id3);
 
-        if (have_cue_file || try_m4b)
+        if (have_cue_file || chapters)
         {
-            hid = bufalloc(NULL, sizeof (struct cuesheet), TYPE_CUESHEET);
+            hid = bufalloc(chapters, sizeof (struct cuesheet), TYPE_CUESHEET);
 
-            if (hid >= 0)
+            if (hid >= 0 && have_cue_file)
             {
                 void *cuesheet = NULL;
                 bufgetdata(hid, sizeof (struct cuesheet), &cuesheet);
 
-                bool parsed = have_cue_file
-                    ? parse_cuesheet(&cue_file, (struct cuesheet *)cuesheet)
-                    : trimpod_m4b_load_chapters(track_id3->path,
-                                                (struct cuesheet *)cuesheet);
-                if (parsed)
-                {
-                    /* Indicate cuesheet is present (while track remains
-                       buffered) */
-                    track_id3->cuesheet = cue;
-                }
-                else
+                if (!parse_cuesheet(&cue_file, (struct cuesheet *)cuesheet))
                 {
                     bufclose(hid);
                     hid = ERR_UNSUPPORTED_TYPE;
                 }
             }
+
+            /* Indicate cuesheet is present (while track remains buffered) */
+            if (hid >= 0)
+                track_id3->cuesheet = cue;
         }
 
         if (hid == ERR_BUFFER_FULL)
@@ -1742,6 +1745,17 @@ static int audio_finish_load_track(struct track_info *infop)
     track_list_user_current(0, &user_cur);
     if (infop->self_hid == user_cur.self_hid)
     {
+        /* Trimpod: the playing id3 was written before the cuesheet was
+           loaded (above), so the event would show the track without its
+           chapters, and nothing redraws it until the next chapter: copy
+           the cuesheet and hand it to the playing id3 first */
+        buf_read_cuesheet(infop->cuesheet_hid);
+        id3_mutex_lock();
+        struct mp3entry *ply_id3 = valid_mp3entry(id3_get(PLAYING_ID3));
+        if (ply_id3 && !strcmp(ply_id3->path, track_id3->path))
+            ply_id3->cuesheet = track_id3->cuesheet;
+        id3_mutex_unlock();
+
         /* Send only when the track handles could not all be opened ahead of
            time for the user's current track - otherwise everything is ready
            by the time PLAYBACK_EVENT_TRACK_CHANGE is sent */
@@ -2001,11 +2015,9 @@ static void audio_on_finish_load_track(int id3_hid)
     track_list_user_current(0, &user_cur);
     bool is_user_current = info.self_hid == user_cur.self_hid;
 
-    if (is_user_current)
-    {
-        /* Copy cuesheet */
-        buf_read_cuesheet(info.cuesheet_hid);
-    }
+    /* Trimpod: the cuesheet was copied by audio_finish_load_track(), before
+       CUR_TRACK_READY; a second copy here would put the chapter the WPS just
+       found back to the first */
 
     if (audio_start_codec(track_event_flags & TEF_AUTO_SKIP))
     {
@@ -2583,6 +2595,11 @@ static void audio_on_pause(bool pause)
 
     play_status = pause ? PLAY_PAUSED : PLAY_PLAYING;
     iap_on_play_status(play_status);
+
+    /* Trimpod: a file paused keeps its place now (trimpod_bookmarks.c), in
+       case the Brick goes off before it plays on */
+    if (pause)
+        trimpod_bookmarks_note(valid_mp3entry(id3_get(PLAYING_ID3)));
 
     if (!pause && codec_skip_pending)
     {

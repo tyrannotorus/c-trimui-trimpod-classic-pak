@@ -64,11 +64,12 @@ void trimpod_about_prewarm(void);
  * centred block under a `title` header (B leaves).  Blocking. */
 void trimpod_message_page(const char *title, const char *const *rows, int nrows);
 
-/* The Controls screen: a static list of the app's inputs (B leaves).  Blocking. */
+/* The Controls screen (Settings > About): a static list of the app's inputs
+ * (B leaves).  Blocking. */
 void trimpod_controls(void);
 
 /* The shared on/off toggle glyph ("[x]"/"[ ]") for list indicator callbacks.
- * One convention for every toggle list (Menu Settings, Visualizers, ...). */
+ * One convention for every toggle list (Menus, Visualizers, ...). */
 const char *trimpod_toggle_str(bool on);
 
 #endif /* _TRIMPOD_UI_H */

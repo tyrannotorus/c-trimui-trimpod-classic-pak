@@ -250,6 +250,7 @@ enum skin_token_type {
     /* Trimpod: the current page's header button-legend string (or NULL), so the
      * SBS can overlay a per-page button hint on the status row */
     SKIN_TOKEN_TRIMPOD_LEGEND,
+    SKIN_TOKEN_TRIMPOD_BLUETOOTH,   /* Trimpod: the sound goes to Bluetooth */
 
     /* Quickscreen */
     SKIN_TOKEN_TOP_QUICKSETTING_NAME,

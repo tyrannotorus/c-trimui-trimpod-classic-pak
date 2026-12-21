@@ -57,7 +57,7 @@ static const struct button_mapping button_context_standard[]  = {
  *   A            = play / pause + Now Playing menu (incl. Start Visualizer)
  *   D-pad <- ->  = previous / next track
  *   L1 / R1      = seek -10s / +10s in the current track
- *   L2 / R2      = previous / next chapter (m4b audiobooks)
+ *   L2 / R2      = previous / next chapter (files with chapters)
  *   Volume +/-   = volume (dedicated hardware rocker)
  *   B            = back to the browser (hold >1s = main menu / home)
  * All other buttons intentionally do nothing on this screen. */
@@ -108,6 +108,16 @@ static const struct button_mapping button_context_tree[]  = {
 
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_LIST)
 }; /* button_context_tree */
+
+/* Trimpod: do_menu's menus.  UP/DOWN with A held move the highlighted row
+ * of a MENU_MOVABLE menu (Settings -> Appearance -> Menus; menu.c), once a
+ * press: held, they don't repeat.  Other menus ignore them. */
+static const struct button_mapping button_context_mainmenu[]  = {
+    { ACTION_TP_MOVE_PREV,  BUTTON_A|BUTTON_UP,                   BUTTON_NONE },
+    { ACTION_TP_MOVE_NEXT,  BUTTON_A|BUTTON_DOWN,                 BUTTON_NONE },
+
+    LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_CUSTOM|CONTEXT_TREE)
+}; /* button_context_mainmenu */
 
 static const struct button_mapping button_context_listtree_scroll_with_combo[]  = {
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_CUSTOM|CONTEXT_TREE),
@@ -219,6 +229,7 @@ const struct button_mapping* get_context_mapping(int context)
         case CONTEXT_LIST:
             return button_context_list;
         case CONTEXT_MAINMENU:
+            return button_context_mainmenu;
         case CONTEXT_TREE:
             if (global_settings.hold_lr_for_scroll_in_list)
                 return button_context_listtree_scroll_without_combo;

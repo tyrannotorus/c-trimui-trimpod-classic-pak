@@ -70,6 +70,7 @@
 /* libc symlink(); Rockbox does not wrap it and root paths map 1:1 to the OS
  * (app_root_realpath() == "/"), so OS and Rockbox paths are interchangeable. */
 extern int symlink(const char *target, const char *linkpath);
+extern char *realpath(const char *path, char *resolved);
 
 /* Last browse position, so re-entering a browse view (incl. returning from
  * Now Playing) restores the folder + highlighted entry.  Session-only. */
@@ -90,10 +91,12 @@ struct folder_category
     int title_lang;             /* "<Name> Folders" settings-page title */
     int browse_lang;            /* "<Name>" browse-screen title */
     bool video;                 /* lists video; never in the music library index */
+    bool bookmarks;             /* each file keeps its place (trimpod_bookmarks.c) */
 
     /* runtime state */
     char folders[MAX_FOLDERS][FPATH_LEN];
     int  n_folders;
+    bool loaded;                /* folders[] read from store_file */
 
     struct browse_pos pos;
 };
@@ -110,13 +113,13 @@ static struct folder_category cat_podcast = {
     .store_file = "podcasts.txt", .default_path = "/mnt/SDCARD/Podcasts",
     .farm_path = "/tmp/trimpod_podcasts",
     .title_lang = LANG_TRIMPOD_PODCAST_FOLDERS,
-    .browse_lang = LANG_TRIMPOD_PODCASTS,
+    .browse_lang = LANG_TRIMPOD_PODCASTS, .bookmarks = true,
 };
 static struct folder_category cat_audiobook = {
     .store_file = "audiobooks.txt", .default_path = "/mnt/SDCARD/Audiobooks",
     .farm_path = "/tmp/trimpod_audiobooks",
     .title_lang = LANG_TRIMPOD_AUDIOBOOK_FOLDERS,
-    .browse_lang = LANG_TRIMPOD_AUDIOBOOKS,
+    .browse_lang = LANG_TRIMPOD_AUDIOBOOKS, .bookmarks = true,
 };
 static struct folder_category cat_movies = {
     .store_file = "movies.txt", .default_path = "/mnt/SDCARD/Movies",
@@ -155,6 +158,7 @@ static void folders_save(struct folder_category *cat)
 
 static void folders_load(struct folder_category *cat)
 {
+    cat->loaded = true;
     cat->n_folders = 0;
     char path[FPATH_LEN];
     store_path(cat, path, sizeof path);
@@ -247,6 +251,34 @@ const char *trimpod_folders_root_path(int cat, int idx)
     if (!c || idx < 0 || idx >= c->n_folders)
         return NULL;
     return c->folders[idx];
+}
+
+/* `file` (a realpath) lies within `dir` (any spelling) */
+static bool file_within(const char *file, const char *dir)
+{
+    char *rp = realpath(dir, NULL);
+    if (!rp)
+        return false;               /* not on the card now */
+    size_t n = strlen(rp);
+    bool in = !strncmp(file, rp, n) && (file[n] == '/' || rp[n - 1] == '/');
+    free(rp);
+    return in;
+}
+
+bool trimpod_folders_bookmarked(const char *file)
+{
+    for (int i = 0; i < TP_CAT_COUNT; i++)
+    {
+        struct folder_category *c = cat_by_index(i);
+        if (!c->bookmarks)
+            continue;
+        if (!c->loaded)
+            folders_load(c);
+        for (int f = 0; f < c->n_folders; f++)
+            if (file_within(file, c->folders[f]))
+                return true;
+    }
+    return false;
 }
 
 /* ---- "+ Add Folder" picker: a native directory-picker page --------------

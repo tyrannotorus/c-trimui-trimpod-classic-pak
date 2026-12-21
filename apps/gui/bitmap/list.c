@@ -104,6 +104,31 @@ static int list_indicator_width(struct screen *d, const unsigned char *s)
     return wl;
 }
 
+/* Trimpod: the room a row's indicator takes from its name's column (with none,
+ * the ">" arrow's) */
+static int list_indicator_gutter(struct screen *d, const char *s)
+{
+    return list_indicator_width(d, (const unsigned char *)(s && *s ? s : ">")) + 6;
+}
+
+/* Trimpod: a nested row's arrow, down and then right, in the size px before its
+ * name (the font has no such glyph).  x, y: the row's corner of that space. */
+static void draw_nested_arrow(struct screen *display, int x, int y,
+                              int row_height, int size)
+{
+    const int stroke = MAX(size / 12, 1);
+    const int side = size * 5 / 8;              /* the arrow's box */
+    const int head = side / 3;                  /* its head, half as high */
+    const int left = x + size / 8;
+    const int top = y + (row_height - side) / 2;
+    const int across = top + side - head - stroke + 1;   /* the line to the right */
+
+    display->fillrect(left, top, stroke, across - top + stroke);
+    display->fillrect(left, across, side - head, stroke);
+    for (int i = 0; i < head; i++)
+        display->fillrect(left + side - 1 - i, across - i, 1, stroke + 2 * i);
+}
+
 static void _default_listdraw_fn(struct list_putlineinfo_t *list_info)
 {
     struct screen *display = list_info->display; 
@@ -127,6 +152,17 @@ static void _default_listdraw_fn(struct list_putlineinfo_t *list_info)
                 is_selected ? Icon_Cursor : Icon_NOICON, item_offset, dsp_text);
     else
         display->put_line(x, y, linedes, "$*s$*t", item_indent, item_offset, dsp_text);
+
+    if (list_info->nested_width > 0 && !is_title)
+    {
+        /* inverse-video on the inverse selection bar, as the glyphs below */
+        display->set_drawmode((linedes->style & STYLE_INVERT) ?
+                              (DRMODE_SOLID | DRMODE_INVERSEVID) : DRMODE_FG);
+        draw_nested_arrow(display, x + item_indent - list_info->nested_width, y,
+                          linedes->height > 0 ? linedes->height : list_info->nested_width,
+                          list_info->nested_width);
+        display->set_drawmode(DRMODE_SOLID);
+    }
 
     /* Trimpod: [x]/[ ] toggle or ">" arrow in the right gutter (indic_gutter)
      * that list_draw reserved.  The name was drawn in a narrowed viewport (so the
@@ -256,11 +292,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     int indic_gutter = 0;
     if (list->callback_get_item_indicator || list->callback_get_item_chevron)
     {
-        const char *s = list->callback_get_item_indicator ?
-            list->callback_get_item_indicator(list->selected_item, list->data) : ">";
-        if (!s || !*s)
-            s = ">";
-        indic_gutter = list_indicator_width(display, (const unsigned char *)s) + 6;
+        indic_gutter = list_indicator_gutter(display, list->callback_get_item_indicator ?
+            list->callback_get_item_indicator(list->selected_item, list->data) : NULL);
         list_text_vp->width -= indic_gutter;
     }
 
@@ -353,6 +386,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* position the string at the correct offset place */
         int item_width,h;
         display->getstringsize(entry_name, &item_width, &h);
+        /* Trimpod: a nested row's name starts a line's height further in */
+        list_info.nested_width = (list->callback_get_item_nested &&
+                                  list->callback_get_item_nested(i, list->data)) ? h : 0;
+        line_indent += list_info.nested_width;
         item_offset = gui_list_get_item_offset(list, item_width, indent,
                 display, list_text_vp);
 
@@ -425,7 +462,13 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         list_info.indicator = list->callback_get_item_indicator ?
                     list->callback_get_item_indicator(i, list->data) : NULL;
 
+        /* the column persisted above is the highlighted row's, whose name may
+         * scroll; any other row's name stops at its own indicator */
+        if (indic_gutter > 0)
+            list_info.indic_gutter = list_indicator_gutter(display, list_info.indicator);
+        list_text_vp->width += indic_gutter - list_info.indic_gutter;
         callback_draw_item(&list_info);
+        list_text_vp->width -= indic_gutter - list_info.indic_gutter;
     }
     display->set_viewport(last_vp);
 }

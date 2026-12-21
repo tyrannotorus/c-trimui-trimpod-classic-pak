@@ -107,8 +107,10 @@ void trimpod_page_run(struct trimpod_page *page)
     /* Slide this page in.  A nested page always enters forward; a re-entrant
      * page (the root menu, driven by an external dispatch loop) honors a
      * pending back so returning from a child slides it back in.  The first
-     * screen at app launch renders with no slide. */
-    if (page->no_enter_anim)
+     * screen at app launch renders with no slide, whichever page it is (Now
+     * Playing, the hold screen), as do_menu's does: taking it here leaves every
+     * screen after it to slide. */
+    if (trimpod_transition_first_screen())
     {
         trimpod_transition_take_back();   /* consume any stale pending back */
         page_render(page);

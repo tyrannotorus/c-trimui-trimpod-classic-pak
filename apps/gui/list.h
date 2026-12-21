@@ -67,6 +67,11 @@ typedef bool list_get_chevron(int selected_item, void * data);
  */
 typedef const char* list_get_indicator(int selected_item, void * data);
 /*
+ * Nested callback (Trimpod): return true for a row that belongs to the one
+ * above it: it is drawn indented, behind a down-and-right arrow.
+ */
+typedef bool list_get_nested(int selected_item, void * data);
+/*
  * Text callback
  *  - selected_item : an integer that tells the number of the item to display
  *  - data : a void pointer to the data you gave to the list when you
@@ -106,6 +111,8 @@ struct list_putlineinfo_t {
     const char *indicator;  /* Trimpod: right-aligned text in the chevron column
                              * (e.g. a "[x]" toggle); NULL = none. Takes
                              * precedence over show_chevron when set. */
+    int nested_width;    /* Trimpod: px of item_indent the nested row's arrow has;
+                          * 0 = not a nested row */
     int indic_gutter;    /* Trimpod: px reserved on the right for the indicator;
                           * vp->width is already the name column. */
 };
@@ -169,6 +176,7 @@ struct gui_synclist
     list_draw_item *callback_draw_item;
     list_get_chevron *callback_get_item_chevron;  /* Trimpod */
     list_get_indicator *callback_get_item_indicator;  /* Trimpod */
+    list_get_nested *callback_get_item_nested;  /* Trimpod */
 
     /* The data that will be passed to the callback function YOU implement */
     void * data;
@@ -200,6 +208,7 @@ extern void gui_synclist_init(
 extern void gui_synclist_set_nb_items(struct gui_synclist * lists, int nb_items);
 extern void gui_synclist_set_chevron_callback(struct gui_synclist * lists, list_get_chevron chevron_callback);
 extern void gui_synclist_set_indicator_callback(struct gui_synclist * lists, list_get_indicator indicator_callback);
+extern void gui_synclist_set_nested_callback(struct gui_synclist * lists, list_get_nested nested_callback);
 extern void gui_synclist_set_viewport_defaults(struct viewport *vp, enum screen_type screen);
 #ifdef HAVE_LCD_COLOR
 extern void gui_synclist_set_color_callback(struct gui_synclist * lists, list_get_color color_callback);

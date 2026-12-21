@@ -45,7 +45,6 @@
 #include "trimpod_transition.h"  /* arm the back slide on the B-exit only */
 #include "trimpod_ui.h"        /* trimpod_confirm */
 #include "trimpod_keyboard.h"  /* the on-screen keyboard */
-#include "trimpod_m4b.h"       /* an m4b tap resumes at its saved position */
 #include "trimpod_playlists.h"
 
 #define PL_MAX        256
@@ -441,14 +440,13 @@ bool trimpod_queue_add_path(const char *path, void *q)
 
 /* (Re)start the current playlist at its first track, shuffled first if
  * `shuffle`: built queues, saved-playlist plays and Now Playing's Shuffle. */
-static void queue_start(bool shuffle, unsigned long elapsed,
-                        unsigned long offset)
+static void queue_start(bool shuffle)
 {
     global_settings.playlist_shuffle = shuffle;    /* the queue's order */
     replaygain_update();                           /* track gain if shuffling */
     if (shuffle)
         playlist_shuffle(current_tick);
-    playlist_start(playlist_get_first_index(NULL), elapsed, offset);
+    playlist_start(playlist_get_first_index(NULL), 0, 0);
 }
 
 /* A fresh queue starts playing, shuffled first if `shuffle`; returns whether
@@ -458,7 +456,7 @@ bool trimpod_queue_end(struct trimpod_queue *q, bool shuffle)
     playlist_insert_context_release(&q->ctx);
     if (!q->fresh || playlist_amount() <= 0)
         return false;
-    queue_start(shuffle, q->elapsed, q->offset);
+    queue_start(shuffle);
     return true;
 }
 
@@ -469,14 +467,13 @@ bool trimpod_play_track(const char *path)
     struct trimpod_queue q;
     if (!trimpod_queue_begin(&q, PLAYLIST_REPLACE))
         return false;
-    trimpod_m4b_resume_get(path, &q.elapsed, &q.offset);
     trimpod_queue_add_path(path, &q);
     return trimpod_queue_end(&q, false);
 }
 
 void trimpod_queue_reshuffle(void)
 {
-    queue_start(true, 0, 0);
+    queue_start(true);
 }
 
 /* tracksearch callback: the first audio file ends the walk */
@@ -785,7 +782,7 @@ int trimpod_playlists_start_pending(void)
         splash(HZ, ID2P(LANG_TRIMPOD_PLAYLIST_EMPTY));
         return -1;
     }
-    queue_start(pl_pending_shuffle, 0, 0);
+    queue_start(pl_pending_shuffle);
     return 1;
 }
 

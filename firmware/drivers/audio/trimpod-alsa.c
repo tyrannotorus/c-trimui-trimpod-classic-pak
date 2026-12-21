@@ -510,17 +510,17 @@ static int clamp_volume(int vol)
     return vol < lo ? lo : vol > hi ? hi : vol;
 }
 
-void audiohw_set_volume(int vol_l, int vol_r)
+/* The volume asked for, for a sink that arrives later */
+static int asked_l, asked_r;
+static bool asked;
+
+/* Sets asked_l and asked_r on the sink, and gives what is left for software, in
+ * the setting's tenth-dB unit.  With alsa_cfg_lock held. */
+static void set_on_sink(int *rem_l, int *rem_r)
 {
     static int last_sink = -1;
     int sink = trimpod_audio_sink();
-
-    vol_l = clamp_volume(vol_l);
-    vol_r = clamp_volume(vol_r);
-
-    /* Held across the whole body: the PCM writer thread can free the config
-     * tree these handles came from at any moment. */
-    pthread_mutex_lock(&alsa_cfg_lock);
+    int vol_l = asked_l, vol_r = asked_r;
 
     if (sink != last_sink || overwritten)
     {
@@ -589,14 +589,39 @@ void audiohw_set_volume(int vol_l, int vol_r)
         }
     }
 
-    pthread_mutex_unlock(&alsa_cfg_lock);
-
     /* software covers what the control did not, rounded to the setting's
      * tenth-dB unit (<=0.05 dB of rounding error) */
-    int rem_l = att_l == INT_MAX ? PCM_MUTE_LEVEL : -((att_l - hw_mdb + 50) / 100);
-    int rem_r = att_r == INT_MAX ? PCM_MUTE_LEVEL : -((att_r - hw_mdb + 50) / 100);
+    *rem_l = att_l == INT_MAX ? PCM_MUTE_LEVEL : -((att_l - hw_mdb + 50) / 100);
+    *rem_r = att_r == INT_MAX ? PCM_MUTE_LEVEL : -((att_r - hw_mdb + 50) / 100);
+}
 
+void audiohw_set_volume(int vol_l, int vol_r)
+{
+    int rem_l, rem_r;
+
+    /* Held across the whole of it: the PCM writer thread can free the config
+     * tree these handles came from at any moment. */
+    pthread_mutex_lock(&alsa_cfg_lock);
+    asked_l = clamp_volume(vol_l);
+    asked_r = clamp_volume(vol_r);
+    asked = true;
+    set_on_sink(&rem_l, &rem_r);
+    pthread_mutex_unlock(&alsa_cfg_lock);
     pcm_set_master_volume(rem_l, rem_r);
+}
+
+void trimpod_alsa_sink_changed(void)
+{
+    int rem_l, rem_r;
+    bool set;
+
+    pthread_mutex_lock(&alsa_cfg_lock);
+    set = asked;
+    if (set)
+        set_on_sink(&rem_l, &rem_r);
+    pthread_mutex_unlock(&alsa_cfg_lock);
+    if (set)
+        pcm_set_master_volume(rem_l, rem_r);
 }
 
 /* shutdown_hw() calls this after audio_stop(); stopping the writer here is what

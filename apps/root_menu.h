@@ -24,10 +24,6 @@
 #include "gcc_extensions.h"
 
 void root_menu(void) NORETURN_ATTR;
-struct menu_table {
-    char *string;
-    const struct menu_item_ex *item;
-};
 
 
 enum {
@@ -60,14 +56,11 @@ enum {
     GO_TO_TRIMPOD_SONGS,
     GO_TO_TRIMPOD_MOVIES,
     GO_TO_TRIMPOD_TELEVISION,
+    GO_TO_TRIMPOD_AUDIO,        /* the groups' screens */
+    GO_TO_TRIMPOD_VIDEO,
 };
 #ifndef PLUGIN
 extern struct menu_item_ex root_menu_;
-
-void root_menu_load_from_cfg(void* setting, char *value);
-char* root_menu_write_to_cfg(void* setting, char*buf, int buf_len);
-void root_menu_set_default(void* setting, void* defaultval);
-bool root_menu_is_changed(void* setting, void* defaultval);
 #endif
 
 

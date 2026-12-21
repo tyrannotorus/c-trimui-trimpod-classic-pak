@@ -1004,7 +1004,10 @@ static int global_volume_action(int button, int action)
  *
  * Doing it here (not with per-keymap BUTTON_REPEAT entries) makes every screen
  * behave identically.  BUTTON_B -> ACTION_TP_HOME (home); BUTTON_A ->
- * ACTION_STD_CONTEXT (that screen's context menu).  Context-gated: B stays plain
+ * ACTION_STD_CONTEXT (that screen's context menu).  Pressing another button
+ * while one is held (A with UP/DOWN moves a row in Settings -> Appearance ->
+ * Menus) is neither: the combo runs its own action and the release is
+ * swallowed.  Context-gated: B stays plain
  * "abort" in the keyboard; A is rewritten only on screens that actually have a
  * context menu -- the list-style screens, and Now Playing (tap = play/pause,
  * hold = the Now Playing menu). */
@@ -1018,7 +1021,13 @@ static int tp_hold(int button, int action, int btn, int secondary,
                    long *tick, bool *fired)
 {
     if ((button & ~(BUTTON_REPEAT | BUTTON_REL)) != btn)
+    {
+        /* another button pressed while this one is held: its release is no
+         * tap, and holding on is no hold */
+        if (*tick != 0 && (button & btn) && !(button & BUTTON_REL))
+            *fired = true;
         return action;                          /* a different (or combo) button */
+    }
 
     if (button == btn)                          /* pressed (deferred) */
     {

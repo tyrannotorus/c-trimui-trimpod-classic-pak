@@ -59,7 +59,6 @@ void trimpod_hold_run(void)
         .vt            = &hold_vtable,
         .context       = CONTEXT_STD,
         .allowed       = NULL,
-        .no_enter_anim = true,   /* first screen at launch: no slide */
         .no_arm_back   = true,   /* the main menu draws itself, no back slide */
     };
     trimpod_page_run(&p);

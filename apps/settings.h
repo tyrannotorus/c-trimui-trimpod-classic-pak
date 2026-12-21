@@ -506,8 +506,6 @@ struct user_settings
 
 
     char start_directory[MAX_PATHNAME+1];
-    /* Has the root been customized from the .cfg file? false = no, true = loaded from cfg */
-    bool root_menu_customized;
 
     int volume_limit; /* maximum volume limit */
 

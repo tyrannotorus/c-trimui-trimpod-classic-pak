@@ -699,9 +699,9 @@ bool trimpod_visualizer_maybe_autostart(void)
     return true;   /* screen disturbed either way: caller repaints */
 }
 
-/* ---- Settings -> Visualizers: the on/off toggle list -----------------------
+/* ---- Settings -> Audio Visualizers: the on/off toggle list --------------
  * A flat list of the shipped presets, each with an [x]/[ ] toggle (like
- * Settings -> Menu Settings).  A flips the highlighted preset on/off; only
+ * Settings -> Appearance -> Menus).  A flips the highlighted preset on/off; only
  * enabled presets are played by the Now Playing auto-cycle.  Hold A opens a
  * context submenu with Preview (B leaves the preview).  B leaves the list.
  * The list is the scanned name_buf/name_off/preset_enabled set (one at a time,
@@ -726,7 +726,7 @@ static const char *vm_get_name(int sel, void *data, char *buf, size_t buf_len)
 }
 
 /* Right-aligned [x]/[ ] toggle, drawn in the chevron column by the list renderer
- * -- the same indicator path Settings -> Menu Settings uses (menu.c). */
+ * -- the same indicator path Settings -> Appearance -> Menus uses (menu.c). */
 static const char *vm_get_indicator(int sel, void *data)
 {
     (void)data;

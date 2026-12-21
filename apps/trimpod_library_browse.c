@@ -11,7 +11,7 @@
  * we stash the navigation position; returning from Now Playing restores the
  * Tracks list on the currently playing song -- so backing out of the WPS lands on
  * the track listing, then tracks back out.  (Rescan Library lives in Settings ->
- * Library.)
+ * Library Folders.)
  *
  * The enumerators (trimpod_library_artists/_albums/_tracks) hand each row to a
  * callback; we collect them into a growable string list (no fixed cap) that

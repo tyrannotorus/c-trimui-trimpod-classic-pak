@@ -120,6 +120,10 @@ int fast_readline(int fd, char *buf, int buf_size, void *parameters,
 bool settings_parseline(char* line, char** name, char** value);
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter);
 long default_event_handler(long event);
+
+/* Trimpod: whether a headset command (MEDIA_KEY_*) starts what's paused, or
+ * pauses what plays */
+bool media_key_toggles(int command, bool paused);
 bool list_stop_handler(void);
 void validate_start_directory_init(void) INIT_ATTR;
 /* Unicode byte order mark sequences and lengths */

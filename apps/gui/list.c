@@ -146,6 +146,7 @@ void gui_synclist_init(struct gui_synclist * gui_list,
 {
     gui_list->callback_get_item_chevron = NULL;
     gui_list->callback_get_item_indicator = NULL;
+    gui_list->callback_get_item_nested = NULL;
     gui_list->callback_get_item_name = callback_get_item_name;
     gui_list->callback_draw_item = NULL;
     gui_list->nb_items = 0;
@@ -392,6 +393,12 @@ void gui_synclist_set_indicator_callback(struct gui_synclist * lists,
                                          list_get_indicator indicator_callback)
 {
     lists->callback_get_item_indicator = indicator_callback;
+}
+
+void gui_synclist_set_nested_callback(struct gui_synclist * lists,
+                                      list_get_nested nested_callback)
+{
+    lists->callback_get_item_nested = nested_callback;
 }
 
 void gui_synclist_set_viewport_defaults(struct viewport *vp,

@@ -67,9 +67,6 @@ bool button_lid_closed(void) {
 }
 #endif
 
-#ifdef RETRO_HANDHELD
-static void media_key(int code, bool down);
-#endif
 extern bool debug_wps;
 extern bool mapping;
 
@@ -204,28 +201,11 @@ static bool event_handler(SDL_Event *event)
     case SDL_KEYUP:
         /* Power key (axp2202-pek PMIC node) arrives as scancode
          * SDL_SCANCODE_POWER; track held state for the gesture timing in
-         * button_read_device.  Of the rest only media keys count, such as a
-         * Bluetooth headset's; volume keys come from the pad as joystick
-         * buttons. */
+         * button_read_device.  Media keys are read from their nodes
+         * (node_key): SDL gives Bluetooth's Play and Pause one scancode, or
+         * none. */
         if (event->key.keysym.scancode == SDL_SCANCODE_POWER)
-        {
             power_key_held = (event->type == SDL_KEYDOWN);
-            break;
-        }
-#ifdef RETRO_HANDHELD
-        {
-            static const struct { SDL_Scancode scancode; int key; } media[] = {
-                { SDL_SCANCODE_AUDIOPLAY, KEY_PLAYPAUSE },
-                { SDL_SCANCODE_AUDIONEXT, KEY_NEXTSONG },
-                { SDL_SCANCODE_AUDIOPREV, KEY_PREVIOUSSONG },
-            };
-
-            for (unsigned i = 0; i < ARRAYLEN(media); i++)
-                if (event->key.keysym.scancode == media[i].scancode &&
-                    !event->key.repeat)
-                    media_key(media[i].key, event->type == SDL_KEYDOWN);
-        }
-#endif
         break;
 
     /* Gamepad (read directly via SDL's joystick layer, no gptokeyb2). */
@@ -318,8 +298,8 @@ static bool has_code(int fd, int type, int code)
 }
 
 /* ---- media buttons, by Android's rules but for the voice assistant ------
- * From a USB-C headset (its grabbed node) and from SDL's keyboard events, which
- * carry Bluetooth's.  The play button counts taps: one is play/pause, two next,
+ * From a USB-C headset (its grabbed node) and from the other nodes' keys
+ * (node_key), Bluetooth's among them.  The play button counts taps: one is play/pause, two next,
  * three previous; a hold does nothing.  A headset's +/- are the volume rocker,
  * repeating while held.  Devices report only down and up: the timing is ours.
  * media_key(), commit_taps() and headset_gone() run with the "interrupt" lock
@@ -345,13 +325,20 @@ static bool is_headset(int fd)
            has_code(fd, EV_KEY, KEY_PLAYPAUSE) && !has_code(fd, 0, EV_ABS);
 }
 
+/* Logged: what a car sends by itself looks like a fault of ours */
+static void media_command(int command)
+{
+    fprintf(stderr, "button: media command %d\n", command);
+    button_queue_post(SYS_MEDIA_KEY, command);
+}
+
 static void commit_taps(void)
 {
     static const int command[] = {
         0, MEDIA_KEY_PLAYPAUSE, MEDIA_KEY_NEXT, MEDIA_KEY_PREV,
     };
 
-    button_queue_post(SYS_MEDIA_KEY, command[tap.taps]);
+    media_command(command[tap.taps]);
     tap.taps = 0;
     tap.pending = false;
 }
@@ -383,11 +370,11 @@ static void media_key(int code, bool down)
             break;
         case KEY_NEXTSONG:
             if (down)
-                button_queue_post(SYS_MEDIA_KEY, MEDIA_KEY_NEXT);
+                media_command(MEDIA_KEY_NEXT);
             break;
         case KEY_PREVIOUSSONG:
             if (down)
-                button_queue_post(SYS_MEDIA_KEY, MEDIA_KEY_PREV);
+                media_command(MEDIA_KEY_PREV);
             break;
         case KEY_PLAYPAUSE:
             if (down)
@@ -521,16 +508,49 @@ static void input_switch(const struct input_event *ev)
         post_event(SYS_PHONE_UNPLUGGED, 0);
 }
 
+/* A media key from a node nobody grabs, such as a Bluetooth headset's */
+static void node_key(int code, bool down)
+{
+    sim_enter_irq_handler();
+    switch (code)
+    {
+        /* Not the one button: Bluetooth's Play and Pause (BlueZ's KEY_PLAYCD and
+         * KEY_PAUSECD) each mean just that, and a car sends Play to what plays */
+        case KEY_PLAY:
+        case KEY_PLAYCD:
+            if (down)
+                media_command(MEDIA_KEY_PLAY);
+            break;
+        case KEY_PAUSECD:
+            if (down)
+                media_command(MEDIA_KEY_PAUSE);
+            break;
+        case KEY_PLAYPAUSE:
+        case KEY_NEXTSONG:
+        case KEY_PREVIOUSSONG:
+            media_key(code, down);
+            break;
+    }
+    sim_exit_irq_handler();
+}
+
 static void node_event(int slot, const struct input_event *ev)
 {
-    if (!input_headset[slot])
-        input_switch(ev);
-    else if (ev->type == EV_KEY && ev->value <= 1)  /* not autorepeat */
+    bool key = ev->type == EV_KEY && ev->value <= 1;    /* not autorepeat */
+
+    if (input_headset[slot])
     {
-        sim_enter_irq_handler();
-        media_key(ev->code, ev->value);
-        sim_exit_irq_handler();
+        if (key)
+        {
+            sim_enter_irq_handler();
+            media_key(ev->code, ev->value);
+            sim_exit_irq_handler();
+        }
     }
+    else if (key)
+        node_key(ev->code, ev->value);
+    else
+        input_switch(ev);
 }
 
 /* While a tap sequence is open, wake when it closes. */

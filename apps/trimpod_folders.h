@@ -37,4 +37,8 @@ void trimpod_folders_load_all(void);
 int trimpod_folders_root_count(int cat);
 const char *trimpod_folders_root_path(int cat, int idx);
 
+/* True when `file` (a realpath) is in a folder set for a category whose
+ * files each keep their place: Podcasts, Audiobooks (trimpod_bookmarks.c) */
+bool trimpod_folders_bookmarked(const char *file);
+
 #endif /* _TRIMPOD_FOLDERS_H */

@@ -77,8 +77,18 @@ struct menu_func {
  * it in place with A / LEFT / RIGHT.  See MENUITEM_VALUE below. */
 #define MENU_VALUE_ITEM 0x400
 
+/* Trimpod: an MT_MENU whose rows UP/DOWN with A held move (Settings ->
+ * Appearance -> Menus).  do_menu reorders its submenus[]; the owner reads the
+ * order back after.  A value row's cycle() may reorder them too. */
+#define MENU_MOVABLE 0x800
+
 #define MENU_COUNT_MASK 0xFFF
 #define MENU_COUNT_SHIFT 12
+/* Trimpod: a row that belongs to the nearest one above without this flag: drawn
+ * indented behind an arrow.  In a MENU_MOVABLE menu it moves among the rows
+ * nested beside it only, and goes along when the one it belongs to is moved. */
+#define MENU_NESTED_ROW 0x1000000   /* past the count's bits */
+
 #define MENU_ITEM_COUNT(c) ((c&MENU_COUNT_MASK)<<MENU_COUNT_SHIFT)
 #define MENU_GET_COUNT(flags) ((flags>>MENU_COUNT_SHIFT)&MENU_COUNT_MASK)
 

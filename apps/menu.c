@@ -234,6 +234,72 @@ static const char *menu_get_indicator(int selected_item, void *data)
     return NULL;
 }
 
+/* Trimpod: a row that belongs to the one above (MENU_NESTED_ROW) */
+static bool menu_get_nested(int selected_item, void *data)
+{
+    const struct menu_item_ex *menu = (const struct menu_item_ex *)data;
+
+    return (menu->flags & MENU_TYPE_MASK) == MT_MENU &&
+           (menu->submenus[get_menu_selection(selected_item, menu)]->flags
+            & MENU_NESTED_ROW);
+}
+
+/* the row after this one and those nested under it */
+static int menu_rows_end(const struct menu_item_ex *menu, int row)
+{
+    do
+        row++;
+    while (row < current_subitems_count && menu_get_nested(row, (void *)menu));
+    return row;
+}
+
+/* Trimpod: moves a MENU_MOVABLE menu's row up (dir -1) or down (1), a nested row
+ * past the one beside it, any other with the rows nested under it past the next
+ * such row and its own.  Returns where the row is then: the same place when
+ * there's nothing to pass. */
+static int menu_move_row(const struct menu_item_ex *menu, int row, int dir)
+{
+    const struct menu_item_ex **rows = menu->submenus;
+    const struct menu_item_ex *moved[MAX_MENU_SUBITEMS];
+    int from, mid, end, n = 0;      /* [from, mid) and [mid, end) change places */
+
+    if (menu_get_nested(row, (void *)menu))
+    {
+        from = dir < 0 ? row - 1 : row;
+        mid = from + 1;
+        end = mid + 1;
+        if (from < 0 || end > current_subitems_count ||
+            !menu_get_nested(from, (void *)menu) || !menu_get_nested(mid, (void *)menu))
+            return row;
+    }
+    else if (dir < 0)
+    {
+        if (row == 0)
+            return row;
+        from = row - 1;
+        while (from > 0 && menu_get_nested(from, (void *)menu))
+            from--;
+        mid = row;
+        end = menu_rows_end(menu, row);
+    }
+    else
+    {
+        from = row;
+        mid = menu_rows_end(menu, row);
+        if (mid >= current_subitems_count)
+            return row;
+        end = menu_rows_end(menu, mid);
+    }
+
+    for (int i = mid; i < end; i++)
+        moved[n++] = rows[current_subitems[i]];
+    for (int i = from; i < mid; i++)
+        moved[n++] = rows[current_subitems[i]];
+    for (int i = 0; i < n; i++)
+        rows[current_subitems[from + i]] = moved[i];
+    return dir < 0 ? from : from + (end - mid);
+}
+
 static char* init_title(const struct menu_item_ex *menu, int *icon,
                         char* buf, size_t buf_sz)
 {
@@ -306,6 +372,7 @@ static int init_menu_lists(const struct menu_item_ex *menu,
     gui_synclist_set_title(lists, title, icon);
     gui_synclist_set_chevron_callback(lists, menu_get_chevron);
     gui_synclist_set_indicator_callback(lists, menu_get_indicator);
+    gui_synclist_set_nested_callback(lists, menu_get_nested);
     gui_synclist_set_nb_items(lists,current_subitems_count);
     gui_synclist_select_item(lists, find_menu_selection(selected));
 
@@ -416,6 +483,27 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         else
             action = new_action;
 
+        /* Trimpod: in a MENU_MOVABLE menu, UP/DOWN with A held (the keymap's
+         * ACTION_TP_MOVE_*) move the highlighted row past the one above or
+         * below (menu_move_row), once a press.  Letting A go isn't a tap
+         * (action.c), so the row isn't changed too.  Other menus ignore the
+         * moves. */
+        if (action == ACTION_TP_MOVE_PREV || action == ACTION_TP_MOVE_NEXT)
+        {
+            if ((menu->flags & MENU_MOVABLE) && current_subitems_count > 0)
+            {
+                int row = gui_synclist_get_sel_pos(&lists);
+                int to = menu_move_row(menu, row, action == ACTION_TP_MOVE_PREV ? -1 : 1);
+
+                if (to != row)
+                {
+                    gui_synclist_select_item(&lists, to);
+                    redraw_lists = true;
+                }
+            }
+            action = ACTION_NONE;
+        }
+
         /* Trimpod: A / LEFT / RIGHT cycle an inline row's value in place and
          * apply it live (the iPod inline adjust): value rows via their cycler,
          * setting rows via option_select_next_val().  A and RIGHT step +1,
@@ -439,6 +527,11 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                 {
                     const struct menu_value_cb *vc = iitem->function_param->param;
                     vc->cycle(vc->ctx, back ? -1 : +1);
+                    /* the highlight stays on it where that moved the rows */
+                    for (int i = 0; (menu->flags & MENU_MOVABLE) &&
+                                    i < current_subitems_count; i++)
+                        if (menu->submenus[current_subitems[i]] == iitem)
+                            gui_synclist_select_item(&lists, i);
                 }
                 redraw_lists = true;
                 action = ACTION_NONE;   /* consumed */
@@ -486,10 +579,11 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         }
         else if (action == ACTION_STD_CONTEXT)
         {
-            /* Trimpod's root menu is fixed, so Hold-A has no context action there
-             * -- and the stock GO_TO_ROOTITEM_CONTEXT reorder screen is NOT wired
-             * into the dispatch, so returning it spins the dispatch loop (freeze).
-             * Only non-root setting rows have a context menu (reset). */
+            /* Trimpod: the Main Menu has no context menu (its entries are
+             * moved in Settings -> Appearance -> Menus), and the stock
+             * GO_TO_ROOTITEM_CONTEXT reorder screen is not wired into the dispatch, so returning it
+             * would spin the dispatch loop.  Only non-root setting rows have a
+             * context menu (reset). */
             if (menu != &root_menu_ && !in_stringlist)
             {
                 int type = (menu->flags&MENU_TYPE_MASK);

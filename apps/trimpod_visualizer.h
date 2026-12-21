@@ -43,7 +43,7 @@ bool trimpod_visualizer_autostart_due(void);
  * instead -- it must restore the skin around the run. */
 bool trimpod_visualizer_maybe_autostart(void);
 
-/* Settings -> Visualizers: a flat on/off toggle list of the shipped presets.
+/* Settings -> Audio Visualizers: a flat on/off toggle list of the shipped presets.
  * A toggles the highlighted preset (only enabled presets are auto-cycled on Now
  * Playing); Hold A opens a context submenu with Preview; B leaves the list.
  * MENUITEM_FUNCTION callback (returns GO_TO_PREVIOUS). */

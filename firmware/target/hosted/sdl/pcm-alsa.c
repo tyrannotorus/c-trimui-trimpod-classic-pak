@@ -164,7 +164,7 @@ static SDL_sem *writer_wake;        /* posted on play and shutdown */
 static volatile bool writer_run;
 static volatile bool dev_playing;   /* Rockbox has handed us a buffer */
 static bool open_shared;            /* the device is the "Playback" dmix bus */
-static int cur_route;               /* sink audiomon last published */
+static int cur_route;               /* the sink, as last asked: route_update() */
 static volatile bool private_open;      /* a USB or Bluetooth device is open */
 static volatile unsigned int out_delay_us;  /* written to the output, not yet heard */
 
@@ -414,7 +414,7 @@ static bool route_is_bt(void)
 {
     char mac[32];
 
-    return !audiodev && trimpod_audio_sink() == TRIMPOD_SINK_BT &&
+    return !audiodev && cur_route == TRIMPOD_SINK_BT &&
            bt_address(mac, sizeof mac);
 }
 
@@ -426,7 +426,7 @@ static bool usb_device(char *buf, size_t len)
 {
     int card;
 
-    if (trimpod_audio_sink() != TRIMPOD_SINK_USB)
+    if (cur_route != TRIMPOD_SINK_USB)
         return false;
 
     card = trimpod_usb_card();
@@ -808,6 +808,31 @@ static bool want_open(void)
     return audiodev || cur_route == TRIMPOD_SINK_SPEAKER || dev_playing;
 }
 
+/* Looks where the sound goes now, and leaves what it no longer goes to. */
+static void route_update(void)
+{
+    int route = trimpod_audio_sink();
+
+    if (route == cur_route)
+        return;
+
+    fprintf(stderr, "pcm: route %d -> %d\n", cur_route, route);
+    cur_route = route;
+    /* Either notice can arrive first -- this one, or the write error from a
+     * device that has gone -- so leaving a private route this way is a loss
+     * too. */
+    if (dev_is_open() && open_route != TRIMPOD_SINK_SPEAKER)
+        dev_lost("route changed");
+    else
+        dev_close();
+    trimpod_alsa_sink_changed();
+}
+
+int trimpod_audio_route(void)
+{
+    return cur_route;
+}
+
 static int writer_fn(void *param)
 {
     bool pending = false;
@@ -828,20 +853,8 @@ static int writer_fn(void *param)
          * `default`, and therefore that reopening is worth trying. */
         if (SDL_TICKS_PASSED(SDL_GetTicks(), route_at))
         {
-            int route = trimpod_audio_sink();
             route_at = SDL_GetTicks() + ROUTE_POLL_MS;
-            if (route != cur_route)
-            {
-                fprintf(stderr, "pcm: route %d -> %d\n", cur_route, route);
-                cur_route = route;
-                /* Either notice can arrive first -- this poll, or the write
-                 * error from a device that has gone -- so leaving a private
-                 * route this way is a loss too. */
-                if (dev_is_open() && open_route != TRIMPOD_SINK_SPEAKER)
-                    dev_lost("route changed");
-                else
-                    dev_close();
-            }
+            route_update();
         }
 
         if (dev_is_open() && req_sample_rate &&
@@ -860,9 +873,13 @@ static int writer_fn(void *param)
             }
             if (SDL_TICKS_PASSED(SDL_GetTicks(), retry_at))
             {
+                /* The output as it is now, not as the last poll found it: one
+                 * opened before its volume was set would start with the
+                 * other's, and the next poll take it for a lost one */
+                route_update();
                 if (req_sample_rate)
                     last_sample_rate = req_sample_rate;
-                if (!dev_open())
+                if (want_open() && !dev_open())
                     retry_at = SDL_GetTicks() + REOPEN_DELAY_MS;
             }
             SDL_Delay(20);

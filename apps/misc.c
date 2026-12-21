@@ -413,6 +413,12 @@ void audio_prev_or_restart(void)
     }
 }
 
+bool media_key_toggles(int command, bool paused)
+{
+    return command == MEDIA_KEY_PLAYPAUSE ||
+           command == (paused ? MEDIA_KEY_PLAY : MEDIA_KEY_PAUSE);
+}
+
 /* Trimpod: a headset command (SYS_MEDIA_KEY).  True when it tried to resume a
  * stopped playlist, whose loading may have splashed over the screen. */
 static bool media_key(int command)
@@ -421,7 +427,7 @@ static bool media_key(int command)
 
     if (!(status & AUDIO_STATUS_PLAY))
     {
-        if (command != MEDIA_KEY_PLAYPAUSE)
+        if (!media_key_toggles(command, true))
             return false;
         playlist_resume_saved();
         return true;
@@ -430,6 +436,8 @@ static bool media_key(int command)
         audio_next();
     else if (command == MEDIA_KEY_PREV)
         audio_prev_or_restart();
+    else if (!media_key_toggles(command, status & AUDIO_STATUS_PAUSE))
+        ;                               /* it is so already */
     else if (status & AUDIO_STATUS_PAUSE)
         unpause_action(true);
     else

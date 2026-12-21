@@ -665,16 +665,16 @@
 </phrase>
 <phrase>
   id: LANG_SOUND_SETTINGS
-  desc: in the main menu
+  desc: Trimpod Settings > Audio Settings (the sound settings: equalizer, crossfeed, balance, ...)
   user: core
   <source>
-    *: "Audio"
+    *: "Audio Settings"
   </source>
   <dest>
-    *: "Audio"
+    *: "Audio Settings"
   </dest>
   <voice>
-    *: "Audio"
+    *: "Audio Settings"
   </voice>
 </phrase>
 <phrase>
@@ -11518,7 +11518,7 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_CONTROLS
-  desc: Trimpod Controls submenu (in Settings)
+  desc: Trimpod Controls page (in Settings > About)
   user: core
   <source>
     *: "Controls"
@@ -11546,7 +11546,7 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_THEME
-  desc: Trimpod Power > Theme entry (background + ink colour pairs)
+  desc: Trimpod Settings > Appearance > Theme entry (background + ink colour pairs)
   user: core
   <source>
     *: "Theme"
@@ -11574,7 +11574,7 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_VISUALIZERS
-  desc: Trimpod Settings > Audio Visualizer > Visualization Presets (Milkdrop preset list)
+  desc: Trimpod Settings > Audio Visualizers > Visualization Presets (Milkdrop preset list)
   user: core
   <source>
     *: "Visualization Presets"
@@ -11588,16 +11588,16 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_AUDIO_VISUALIZER
-  desc: Trimpod Settings > Visualizer Settings
+  desc: Trimpod Settings > Audio Visualizers
   user: core
   <source>
-    *: "Visualizers"
+    *: "Audio Visualizers"
   </source>
   <dest>
-    *: "Visualizers"
+    *: "Audio Visualizers"
   </dest>
   <voice>
-    *: "Visualizers"
+    *: "Audio Visualizers"
   </voice>
 </phrase>
 <phrase>
@@ -11616,7 +11616,7 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_VIZ_ACTIVATE_AFTER
-  desc: Trimpod Settings > Visualizer Settings > activation delay selector
+  desc: Trimpod Settings > Audio Visualizers > activation delay selector
   user: core
   <source>
     *: "Start Visualizer After"
@@ -11644,21 +11644,21 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_MAINMENU
-  desc: Trimpod Settings > Menu Settings (toggle which entries show)
+  desc: Trimpod Settings > Appearance > Menus (toggle and move the Main Menu entries)
   user: core
   <source>
-    *: "Menu"
+    *: "Menus"
   </source>
   <dest>
-    *: "Menu"
+    *: "Menus"
   </dest>
   <voice>
-    *: "Menu"
+    *: "Menus"
   </voice>
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_DEVICE
-  desc: Trimpod Settings > Power Settings (Brightness, Colour, Display Poweroff, CPU, Idle Power Off)
+  desc: Trimpod Settings > Power Settings (Display Poweroff, CPU, Idle Power Off)
   user: core
   <source>
     *: "Power"
@@ -11770,16 +11770,16 @@
 </phrase>
 <phrase>
   id: LANG_TRIMPOD_LIBRARY
-  desc: Trimpod Settings > Library submenu (folder lists + Rescan Library)
+  desc: Trimpod Settings > Library Folders submenu (folder lists + Rescan Library)
   user: core
   <source>
-    *: "Library"
+    *: "Library Folders"
   </source>
   <dest>
-    *: "Library"
+    *: "Library Folders"
   </dest>
   <voice>
-    *: "Library"
+    *: "Library Folders"
   </voice>
 </phrase>
 <phrase>
@@ -17894,5 +17894,47 @@
   </dest>
   <voice>
     *: "Device Name"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TRIMPOD_INTERFACE
+  desc: Trimpod Settings > Appearance submenu (Menus, Theme, Brightness)
+  user: core
+  <source>
+    *: "Appearance"
+  </source>
+  <dest>
+    *: "Appearance"
+  </dest>
+  <voice>
+    *: "Appearance"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TRIMPOD_AUDIO
+  desc: Trimpod Main Menu > Audio (group: Music, Podcasts, Playlists, ...)
+  user: core
+  <source>
+    *: "Audio"
+  </source>
+  <dest>
+    *: "Audio"
+  </dest>
+  <voice>
+    *: "Audio"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TRIMPOD_VIDEO
+  desc: Trimpod Main Menu > Video (group: Movies, Television)
+  user: core
+  <source>
+    *: "Video"
+  </source>
+  <dest>
+    *: "Video"
+  </dest>
+  <voice>
+    *: "Video"
   </voice>
 </phrase>

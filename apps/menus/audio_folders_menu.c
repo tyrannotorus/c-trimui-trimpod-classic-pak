@@ -6,9 +6,9 @@
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
  *
- * Trimpod: the Settings -> Library menu -- the Music / Podcast / Audiobook /
- * Movie / Television source-folder lists plus a Rescan Library action, on a
- * nested do_menu page.
+ * Trimpod: the Settings -> Library Folders menu -- the Music / Podcast /
+ * Audiobook / Movie / Television source-folder lists plus a Rescan Library
+ * action, on a nested do_menu page.
  * Each folder chevron row opens its existing management page unchanged.
  *
  * This program is free software; you can redistribute it and/or

@@ -15,6 +15,7 @@ menus/eq_menu.c
 buffering.c
 rbcodec_helpers.c
 menus/main_menu.c
+menus/interface_menu.c
 menus/power_menu.c
 menus/audio_folders_menu.c
 menus/visualizer_menu.c
@@ -30,10 +31,10 @@ trimpod_playlists.c
 trimpod_keyboard.c
 trimpod_visualizer.c
 trimpod_spectrum.c
-trimpod_eq.c
 trimpod_mainmenu.c
 trimpod_hold.c
-trimpod_m4b.c
+trimpod_chapters.c
+trimpod_bookmarks.c
 trimpod_video.c
 playlist.c
 playlist_catalog.c

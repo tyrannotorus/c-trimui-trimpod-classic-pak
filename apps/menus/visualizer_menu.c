@@ -6,8 +6,8 @@
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
  *
- * Trimpod: the Settings -> Visualizers menu -- "Start Visualizer After" (WPS idle
- * before auto-start) and "Visualization Transition" (seconds per preset),
+ * Trimpod: the Settings -> Audio Visualizers menu -- "Start Visualizer
+ * After" (WPS idle before auto-start) and "Visualization Transition" (seconds per preset),
  * persisted settings rows, plus the presets toggle list.
  *
  * This program is free software; you can redistribute it and/or

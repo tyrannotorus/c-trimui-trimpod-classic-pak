@@ -155,4 +155,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit' INT TERM HUP
 
+# The log of the run before is kept: a fault away from a computer is looked at
+# after a restart
+mv -f "$PAK_DIR/trimpod.log" "$PAK_DIR/trimpod.log.1" 2>/dev/null || true
 "$RBDIR/trimpod" > "$PAK_DIR/trimpod.log" 2>&1

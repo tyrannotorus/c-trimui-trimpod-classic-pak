@@ -45,7 +45,6 @@
 #include "buffering.h"
 
 #include "trimpod_spectrum.h"
-#include "trimpod_eq.h"
 
 /* Refresh rate for the live audio spectrum (the %pm element): 5 ticks, every
  * third refresh of the 60 Hz panel, so the cadence is even. */
@@ -92,7 +91,13 @@ void skin_update(enum skinnable_screens skin, enum screen_type screen,
     struct mp3entry *id3 = get_wps_state()->id3;
     bool cuesheet_update = (id3 != NULL ? cuesheet_subtrack_changed(id3) : false);
     if (cuesheet_update)
-        skin_request_full_update(skin);
+    {
+        /* Trimpod: every skin, not just this one: the status bar's own
+           update can be the one that sees the chapter change (it is seen
+           once), and then the WPS kept the last chapter's title */
+        for (int s = 0; s < SKINNABLE_SCREENS_COUNT; s++)
+            skin_request_full_update(s);
+    }
 
     /* an explicit SKIN_REFRESH_ALL is a full render too: atomic path below */
     bool full = skin_do_full_update(skin, screen)
@@ -622,7 +627,6 @@ void draw_spectrum(struct gui_wps *gwps, int line_number,
 
     (void)line_number;
     trimpod_spectrum_draw(gwps->display, viewport);
-    trimpod_eq_draw(gwps->display, viewport);   /* EQ curve over the spectrum */
 }
 
 

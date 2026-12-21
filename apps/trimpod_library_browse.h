@@ -5,7 +5,8 @@
  * listed tracks (trimpod_queue_begin/end) and starts at that one; returning
  * from Now Playing reopens the Tracks list on the playing song.
  * Music category only -- podcasts/audiobooks stay folder-based.  (Rescan Library
- * lives in Settings -> Library.)  See trimpod_library.h for the backend. */
+ * lives in Settings -> Library Folders.)  See trimpod_library.h for the
+ * backend. */
 #ifndef _TRIMPOD_LIBRARY_BROWSE_H
 #define _TRIMPOD_LIBRARY_BROWSE_H
 

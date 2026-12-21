@@ -41,8 +41,8 @@ bool trimpod_music_context_tracks(const char *title, char **paths, int count);
  * this call. */
 bool trimpod_queue_add(const char *path, int attr, int position, bool shuffle);
 
-/* Tap-to-play: `path` alone becomes the new queue (an m4b resumes at its saved
- * position); the track already playing is shown, not restarted.  Returns true
+/* Tap-to-play: `path` alone becomes the new queue (a Podcasts or Audiobooks
+ * file starts at its place); the track already playing is shown, not restarted.  Returns true
  * when it is playing (caller -> Now Playing). */
 bool trimpod_play_track(const char *path);
 
@@ -61,7 +61,6 @@ struct trimpod_queue
     struct playlist_insert_context ctx;
     bool fresh;
     int pos;
-    unsigned long elapsed, offset;   /* where the first track starts */
 };
 bool trimpod_queue_begin(struct trimpod_queue *q, int position);
 bool trimpod_queue_add_path(const char *path, void *q);

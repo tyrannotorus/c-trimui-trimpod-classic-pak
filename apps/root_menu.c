@@ -86,6 +86,8 @@ static int wpsscrn(void* param)
 
     if (audstatus)
     {
+        if (audstatus & AUDIO_STATUS_PAUSE)
+            audio_resume();             /* Resume Playback: it plays */
         ret_val = gui_wps_show();
     }
     else if (playlist_resume_saved())
@@ -176,6 +178,8 @@ static int playlist_view(void * param)
 }
 
 
+static int trimpod_group_screen(void *param);
+
 /* Settings: run the Settings menu_page, then return to the root. */
 static int trimpod_settings_screen(void *param)
 {
@@ -199,6 +203,8 @@ static const struct root_items items[] = {
     [GO_TO_TRIMPOD_SONGS] =     { trimpod_library_browse, (void*)(intptr_t)TP_LIB_SONGS },
     [GO_TO_TRIMPOD_MOVIES] =    { trimpod_movies_browse, NULL },
     [GO_TO_TRIMPOD_TELEVISION] = { trimpod_television_browse, NULL },
+    [GO_TO_TRIMPOD_AUDIO] =     { trimpod_group_screen, (void*)(intptr_t)TRIMPOD_MM_AUDIO },
+    [GO_TO_TRIMPOD_VIDEO] =     { trimpod_group_screen, (void*)(intptr_t)TRIMPOD_MM_VIDEO },
 };
 #define NUM_ITEMS (int)(sizeof(items)/sizeof(*items))
 
@@ -223,10 +229,12 @@ MENUITEM_RETURNVALUE_CHEVRON(file_browser, ID2P(LANG_TRIMPOD_BROWSE), GO_TO_FILE
 static char *get_wps_item_name(int selected_item, void * data,
                                char *buffer, size_t buffer_len)
 {
+    int status = audio_status();
+
     (void)selected_item; (void)data; (void)buffer; (void)buffer_len;
-    if (audio_status())
+    if ((status & AUDIO_STATUS_PLAY) && !(status & AUDIO_STATUS_PAUSE))
         return ID2P(LANG_NOW_PLAYING);
-    return ID2P(LANG_RESUME_PLAYBACK);
+    return ID2P(LANG_RESUME_PLAYBACK);           /* paused, or stopped */
 }
 MENUITEM_RETURNVALUE_DYNTEXT(wps_item, GO_TO_WPS, item_callback, get_wps_item_name,
                                 NULL, NULL, Icon_Playback_menu);
@@ -250,6 +258,10 @@ MENUITEM_RETURNVALUE_CHEVRON(albums_item, ID2P(LANG_TRIMPOD_ALBUMS), GO_TO_TRIMP
                      item_callback, Icon_Audio);
 MENUITEM_RETURNVALUE_CHEVRON(songs_item, ID2P(LANG_TRIMPOD_SONGS), GO_TO_TRIMPOD_SONGS,
                      item_callback, Icon_Audio);
+MENUITEM_RETURNVALUE_CHEVRON(audio_item, ID2P(LANG_TRIMPOD_AUDIO), GO_TO_TRIMPOD_AUDIO,
+                     item_callback, Icon_Audio);
+MENUITEM_RETURNVALUE_CHEVRON(video_item, ID2P(LANG_TRIMPOD_VIDEO), GO_TO_TRIMPOD_VIDEO,
+                     item_callback, Icon_Audio);
 /* Shuffle All is an action (plays immediately), not a submenu -> no chevron. */
 MENUITEM_RETURNVALUE(shuffle_item, ID2P(LANG_TRIMPOD_SHUFFLE_ALL), GO_TO_TRIMPOD_SHUFFLE,
                      item_callback, Icon_Audio);
@@ -258,113 +270,76 @@ struct menu_item_ex root_menu_;
 static struct menu_callback_with_desc root_menu_desc = {
         item_callback, ID2P(LANG_ROCKBOX_TITLE), Icon_Rockbox };
 
-static struct menu_table menu_table[] = {
-    /* Order here represents the default ordering (Trimpod layout) */
-    { "music", &music_item },
-    { "podcasts", &podcast_item },
-    { "audiobooks", &audiobook_item },
-    { "movies", &movies_item },
-    { "television", &television_item },
-    { "artists", &artists_item },
-    { "albums", &albums_item },
-    { "songs", &songs_item },
-    { "playlists", &playlists },
-    { "files", &file_browser },
-    { "settings", &menu_ },
-    { "exit", &exit_item },
-    { "shuffle", &shuffle_item },
-    /* Trimpod: Resume Playback / Now Playing sits below Exit */
-    { "wps", &wps_item },
+/* The Main Menu's entries, by trimpod_mainmenu.c's ids: it keeps which are
+ * shown and their order, and trimpod_root_run() builds root_menu__ from it */
+static const struct menu_item_ex *const entry_items[TRIMPOD_MM_ITEMS] = {
+    [TRIMPOD_MM_MUSIC] = &music_item,           [TRIMPOD_MM_PODCASTS] = &podcast_item,
+    [TRIMPOD_MM_AUDIOBOOKS] = &audiobook_item,  [TRIMPOD_MM_ARTISTS] = &artists_item,
+    [TRIMPOD_MM_ALBUMS] = &albums_item,         [TRIMPOD_MM_SONGS] = &songs_item,
+    [TRIMPOD_MM_PLAYLISTS] = &playlists,        [TRIMPOD_MM_BROWSE] = &file_browser,
+    [TRIMPOD_MM_SHUFFLE] = &shuffle_item,       [TRIMPOD_MM_MOVIES] = &movies_item,
+    [TRIMPOD_MM_TELEVISION] = &television_item, [TRIMPOD_MM_AUDIO] = &audio_item,
+    [TRIMPOD_MM_VIDEO] = &video_item,
+    [TRIMPOD_MM_SETTINGS] = &menu_,             [TRIMPOD_MM_EXIT] = &exit_item,
+    [TRIMPOD_MM_NOWPLAYING] = &wps_item,
 };
-#define MAX_MENU_ITEMS (sizeof(menu_table) / sizeof(struct menu_table))
-static struct menu_item_ex *root_menu__[MAX_MENU_ITEMS];
+static struct menu_item_ex *root_menu__[TRIMPOD_MM_ITEMS];
 
-
-void root_menu_load_from_cfg(void* setting, char *value)
+/* A group's entries that are shown, in the user's order: how many, and in
+ * rows[] unless it's NULL */
+static int group_rows(enum trimpod_mainmenu_id group, const struct menu_item_ex **rows)
 {
-    char *next = value, *start, *end;
-    unsigned int menu_item_count = 0, i;
-    bool main_menu_added = false;
+    const enum trimpod_mainmenu_id *order = trimpod_mainmenu_order();
+    int n = 0;
 
-    if (*value == '-')
-    {
-        root_menu_set_default(setting, NULL);
-        return;
-    }
-    root_menu_.flags = MENU_HAS_DESC | MT_MENU;
-    root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
-    root_menu_.callback_and_desc = &root_menu_desc;
-
-    while (next && menu_item_count < MAX_MENU_ITEMS)
-    {
-        start = next;
-        next = strchr(next, ',');
-        if (next)
+    for (int i = 0; i < TRIMPOD_MM_ITEMS; i++)
+        if (order[i] != group && trimpod_mainmenu_group(order[i]) == group &&
+            trimpod_mainmenu_is_enabled(order[i]))
         {
-            *next = '\0';
-            next++;
+            if (rows)
+                rows[n] = entry_items[order[i]];
+            n++;
         }
-        start = skip_whitespace(start);
-        if ((end = strchr(start, ' ')))
-            *end = '\0';
-        for (i=0; i<MAX_MENU_ITEMS; i++)
-        {
-            if (*start && !strcmp(start, menu_table[i].string))
-            {
-                root_menu__[menu_item_count++] = (struct menu_item_ex *)menu_table[i].item;
-                if (menu_table[i].item == &menu_)
-                    main_menu_added = true;
-                break;
-            }
-        }
-    }
-    if (!main_menu_added)
-        root_menu__[menu_item_count++] = (struct menu_item_ex *)&menu_;
-    root_menu_.flags |= MENU_ITEM_COUNT(menu_item_count);
-    *(bool*)setting = true;
+    return n;
 }
 
-char* root_menu_write_to_cfg(void* setting, char*buf, int buf_len)
+/* The Main Menu's rows, in the user's order: the entries that are shown, less
+ * those of a group that's on, which its own screen lists.  A group with none
+ * to list is left out. */
+static int root_rows(struct menu_item_ex **rows)
 {
-    (void)setting;
-    unsigned i, written, j;
-    for (i = 0; i < MENU_GET_COUNT(root_menu_.flags); i++)
+    const enum trimpod_mainmenu_id *order = trimpod_mainmenu_order();
+    int n = 0;
+
+    for (int i = 0; i < TRIMPOD_MM_ITEMS; i++)
     {
-        for (j=0; j<MAX_MENU_ITEMS; j++)
+        enum trimpod_mainmenu_id id = order[i], group = trimpod_mainmenu_group(id);
+        bool is_group = id == TRIMPOD_MM_AUDIO || id == TRIMPOD_MM_VIDEO;
+
+        if (!trimpod_mainmenu_is_enabled(id) ||
+            (group != id && trimpod_mainmenu_is_enabled(group)) ||
+            (is_group && group_rows(id, NULL) == 0))
+            continue;
+        rows[n++] = (struct menu_item_ex *)entry_items[id];
+    }
+    return n;
+}
+
+/* The group's screen that a screen was opened from, if its entry is in one
+ * that's on; else GO_TO_ROOT, the Main Menu */
+static int screen_above(int screen)
+{
+    for (int id = 0; id < TRIMPOD_MM_COUNT; id++)
+        if (entry_items[id]->value == screen)
         {
-            if (menu_table[j].item == root_menu__[i])
-            {
-                written = snprintf(buf, buf_len, "%s, ", menu_table[j].string);
-                buf_len -= written;
-                buf += written;
-                break;
-            }
+            enum trimpod_mainmenu_id group = trimpod_mainmenu_group(id);
+
+            if ((int)group != id && trimpod_mainmenu_is_enabled(id) &&
+                trimpod_mainmenu_is_enabled(group))
+                return entry_items[group]->value;
+            break;
         }
-    }
-    return buf;
-}
-
-void root_menu_set_default(void* setting, void* defaultval)
-{
-    unsigned i;
-    (void)defaultval;
-
-    root_menu_.flags = MENU_HAS_DESC | MT_MENU;
-    root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
-    root_menu_.callback_and_desc = &root_menu_desc;
-
-    for (i=0; i<MAX_MENU_ITEMS; i++)
-    {
-        root_menu__[i] = (struct menu_item_ex *)menu_table[i].item;
-    }
-    root_menu_.flags |= MENU_ITEM_COUNT(MAX_MENU_ITEMS);
-    *(bool*)setting = false;
-}
-
-bool root_menu_is_changed(void* setting, void* defaultval)
-{
-    (void)defaultval;
-    return *(bool*)setting;
+    return GO_TO_ROOT;
 }
 
 static int item_callback(int action,
@@ -377,7 +352,7 @@ static int item_callback(int action,
         case ACTION_TREE_STOP:
             return ACTION_REDRAW;
         case ACTION_REQUEST_MENUITEM:
-            /* user-toggleable entries (Settings -> Main Menu) */
+            /* user-toggleable entries (Settings -> Appearance -> Menus) */
             if (this_item == &music_item)
             {
                 if (!trimpod_mainmenu_is_enabled(TRIMPOD_MM_MUSIC))
@@ -441,43 +416,52 @@ static int item_callback(int action,
     return action;
 }
 
-/* Root menu: the stock root_menu_ (built from menu_table, with chevrons and the
- * dynamic Now Playing / Resume label) rendered by the canonical do_menu, which
- * returns the chosen item's GO_TO_* into the dispatch loop.  Visibility follows
- * the Main Menu toggles + the recent-bookmarks setting; Settings, Exit and Now
- * Playing are always present.  B is inert at the root (do_menu keeps root_menu_
- * open on cancel); the very first screen at launch renders with no slide. */
+/* A group's screen: a menu of its entries, as the Main Menu is of its own.  The
+ * dispatch loop opens the one picked, and comes back here from it. */
+static int trimpod_group_screen(void *param)
+{
+    static const struct menu_item_ex *rows[TRIMPOD_MM_ITEMS];
+    static struct menu_callback_with_desc desc;
+    static struct menu_item_ex menu;
+    static int sel;                     /* kept while what it opened is shown */
+    enum trimpod_mainmenu_id group = (enum trimpod_mainmenu_id)(intptr_t)param;
+    int n = group_rows(group, rows);
+
+    if (last_screen == GO_TO_ROOT || sel >= n)   /* opened from the Main Menu */
+        sel = 0;
+    desc = *entry_items[group]->callback_and_desc;
+    menu.flags = MENU_HAS_DESC | MT_MENU | MENU_ITEM_COUNT(n);
+    menu.submenus = rows;
+    menu.callback_and_desc = &desc;
+
+    int ret = do_menu(&menu, &sel, NULL, false);
+    return ret == GO_TO_PREVIOUS ? GO_TO_ROOT : ret;   /* B: the Main Menu */
+}
+
+/* Root menu: the stock root_menu_ (built from trimpod_mainmenu.c's order, with
+ * chevrons and the dynamic Now Playing / Resume label) rendered by the
+ * canonical do_menu, which returns the chosen item's GO_TO_* into the dispatch
+ * loop.  Its rows are root_rows()'s; Settings, Exit and Now Playing are always
+ * present.  Entries are moved in Settings -> Appearance -> Menus.  B is inert
+ * at the root (do_menu keeps root_menu_ open on cancel); the very first screen
+ * at launch renders with no slide. */
 static int trimpod_root_run(int last)
 {
     /* Settled back at the root: any playlist-viewer ownership is stale now. */
     pl_owns_viewer = false;
 
-    int n = 0;
-#define ROOT_ADD(cond, itemp) \
-    do { if (cond) root_menu__[n++] = (struct menu_item_ex *)(itemp); } while (0)
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_MUSIC),      &music_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_PODCASTS),   &podcast_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_AUDIOBOOKS), &audiobook_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_MOVIES),     &movies_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_TELEVISION), &television_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_ARTISTS),    &artists_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_ALBUMS),     &albums_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_SONGS),      &songs_item);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_PLAYLISTS),  &playlists);
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_BROWSE),     &file_browser);
-    ROOT_ADD(true, &menu_);          /* Settings  */
-    ROOT_ADD(true, &exit_item);      /* Exit      */
-    ROOT_ADD(trimpod_mainmenu_is_enabled(TRIMPOD_MM_SHUFFLE), &shuffle_item);
-    ROOT_ADD(true, &wps_item);       /* Now Playing / Resume Playback */
-#undef ROOT_ADD
+    int n = root_rows(root_menu__);
 
     root_menu_.flags = MENU_HAS_DESC | MT_MENU | MENU_ITEM_COUNT(n);
     root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
     root_menu_desc.desc = (unsigned char *)trimpod_device_name();   /* title */
     root_menu_.callback_and_desc = &root_menu_desc;
 
-    /* highlight the row we came back from (matched by its GO_TO_* value) */
+    /* highlight the row we came back from (matched by its GO_TO_* value), or
+     * the group's it's in */
     int sel = 0;
+    if (screen_above(last) != GO_TO_ROOT)
+        last = screen_above(last);
     for (int i = 0; i < n; i++)
         if ((root_menu__[i]->flags & MENU_TYPE_MASK) == MT_RETURN_VALUE &&
             root_menu__[i]->value == last)
@@ -527,10 +511,10 @@ static inline int load_screen(int screen)
 
     /* Shuffle is a one-shot action, not a re-enterable screen: once it has
      * started playback and handed off to the WPS, backing out of the WPS must
-     * return to the root menu -- NOT resolve "previous" back to here and
-     * re-shuffle.  Pin its "previous" to the root. */
+     * return to the menu it's in -- NOT resolve "previous" back to here and
+     * re-shuffle.  Pin its "previous" to that. */
     if (screen == GO_TO_TRIMPOD_SHUFFLE && ret_val == GO_TO_WPS)
-        last_screen = GO_TO_ROOT;
+        last_screen = screen_above(screen);
 
     return ret_val;
 }
@@ -575,6 +559,13 @@ void root_menu(void)
                         next_screen = GO_TO_WPS;
                         break;
                     }
+                }
+                /* B out of a screen opened from a group's: back to that */
+                if (!trimpod_home_pending && next_screen == GO_TO_ROOT &&
+                    screen_above(last_screen) != GO_TO_ROOT)
+                {
+                    next_screen = screen_above(last_screen);
+                    break;
                 }
                 if (trimpod_home_pending)
                     trimpod_transition_arm_back();  /* home: one back-slide, as if

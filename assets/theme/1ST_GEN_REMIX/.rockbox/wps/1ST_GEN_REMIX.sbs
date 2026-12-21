@@ -26,10 +26,15 @@
 %xl(repeat,repeat_status.bmp,0,0,5)
 %xl(shuffle,shuffle.bmp,0,0,2)
 %xl(battery,battery.bmp,0,0,5)
-%xl(lock,lock.bmp,0,0)
+%xl(lock,lock.bmp,13,0)
+%xl(lockLeft,lock.bmp,0,0)
+%xl(bluetooth,bluetooth.bmp,17,0)
 
 # Display Viewports
 %?if(%cs, =, 21)<%VI(clearScreen)%Vd(usbScreen)|%Vd(mainMenu)<%VI(mainMenu)%Vd(mainMenu)>>
+
+# The title, narrower while both status icons are up
+%?if(%cs, =, 21)<|%?and(%Tb, %mh)<%Vd(titleNarrow)|%Vd(title)>>
 
 # Header button-legend (the standard): when a page sets a legend (%Tl non-empty)
 # overlay it on the header.  Conditionally DISPLAYED (like usbScreen), not a
@@ -49,23 +54,28 @@
 %Vl(mainMenu,10,7,22,22,-)
 %?if(%mp, >, 1)<%xd(playmodes,%mp)|>
 
+# Status icons, just left of the battery: Bluetooth (bluetooth.bmp) while the
+# sound goes to Bluetooth (%Tb), and left of it, or in its place, the hold lock: a padlock (lock.bmp)
+# while the side switch is engaged (%mh).  Before the title, whose viewport
+# reaches over the left one's place and clears it.
+%Vl(mainMenu,-77,9,27,18,-)
+%?Tb<%xd(bluetooth)%?mh<%xd(lockLeft)|>|%?mh<%xd(lock)|>>
+
 # Title (shared status bar): Now Playing (%cs=2) shows the playlist name; otherwise
 # the current screen's title (%Lt) -- "TrimPod" on the main menu, "Settings"/etc
 # elsewhere, falling back to TrimPod if unset.  Hold is shown by the lock icon (left
-# of the battery), not the title.  Viewport inset 65 each side so %ac is centred.
+# of the battery), not the title.  Viewport inset 65 each side (78 while both
+# status icons are up) so %ac is centred.
 # y=8: the font is 21px tall, so its centre (8+10.5) matches the icons' (18 --
 # play icon y7 h22, battery y9 h18).
-%Vl(mainMenu,65,8,-65,24,3)
+%Vl(title,65,8,-65,24,3)
+%?if(%cs, =, 2)<%ac%s%?pn<%t(5)Now Playing;%t(5)%pn|%acNow Playing>|%?Lt<%ac%s%Lt|%acTrimPod>>
+%Vl(titleNarrow,78,8,-78,24,3)
 %?if(%cs, =, 2)<%ac%s%?pn<%t(5)Now Playing;%t(5)%pn|%acNow Playing>|%?Lt<%ac%s%Lt|%acTrimPod>>
 
 # Battery
 %Vl(mainMenu,-46,9,40,18,2)
 %?if(%bl, >, 75)<%xd(battery,5)|%?if(%bl, >, 50)<%xd(battery,4)|%?if(%bl, >, 25)<%xd(battery,3)|%?if(%bl, >, 10)<%xd(battery,2)|%xd(battery,1)>>>>
-
-# Hold lock: a padlock (lock.bmp) shown just left of the battery while the side
-# switch is engaged (%mh).
-%Vl(mainMenu,-64,9,14,18,-)
-%?mh<%xd(lock)|>
 
 # Line
 %Vl(mainMenu,5,36,-5,2,-)

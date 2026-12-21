@@ -52,7 +52,8 @@ const char *trimpod_get_header_legend(void)
 
 /* The one place the on/off toggle glyph convention lives.  Returned as a list
  * indicator string (drawn right-aligned by the shared list renderer); used by
- * every toggle list -- Settings -> Menu Settings, Settings -> Visualizers, ... */
+ * every toggle list (Settings -> Appearance -> Menus, Settings -> Audio
+ * Visualizers, ...). */
 const char *trimpod_toggle_str(bool on)
 {
     return on ? "[x]" : "[ ]";

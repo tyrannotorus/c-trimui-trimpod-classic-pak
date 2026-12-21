@@ -45,6 +45,7 @@
 #include "playback.h"
 #include "tdspeed.h"
 #include "viewport.h"
+#include "trimpod_alsa.h"   /* Trimpod: the "Tb" token */
 #include "trimpod_ui.h"   /* Trimpod: header-legend string for the "Tl" token */
 
 #include "wps_internals.h"
@@ -1136,6 +1137,9 @@ const char *get_token_value(struct gui_wps *gwps,
             /* Trimpod: the active page's header button-legend (or NULL); the SBS
              * overlays it on the status row.  See trimpod_set_header_legend(). */
             return trimpod_get_header_legend();
+
+        case SKIN_TOKEN_TRIMPOD_BLUETOOTH:
+            return trimpod_audio_route() == TRIMPOD_SINK_BT ? "b" : NULL;
 
         case SKIN_TOKEN_MAIN_HOLD:
 #ifdef HAS_BUTTON_HOLD

@@ -31,7 +31,6 @@
 #include "menu.h"
 #include "misc.h"
 #include "exported_menus.h"
-#include "trimpod_mainmenu.h"
 #include "tree.h"
 #include "storage.h"
 #include "yesno.h"
@@ -114,19 +113,6 @@ static int trimpod_credits_page(void)
     return 0;
 }
 
-/* About: Device Name (rename via the keyboard) and Credits. */
-MENUITEM_FUNCTION(tp_about_name, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_DEVICE_NAME),
-                  trimpod_device_name_page, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(tp_about_credits, MENU_SHOW_CHEVRON, ID2P(LANG_CREDITS),
-                  trimpod_credits_page, NULL, Icon_NOICON);
-MAKE_MENU(trimpod_about_menu, ID2P(LANG_TRIMPOD_ABOUT), NULL, Icon_Submenu_Entered,
-          &tp_about_name, &tp_about_credits);
-static int trimpod_about_page(void)
-{
-    do_menu(&trimpod_about_menu, NULL, NULL, false);
-    return 0;
-}
-
 /* Controls: a static list of the app's inputs (B exits). */
 static int trimpod_controls_page(void)
 {
@@ -134,25 +120,40 @@ static int trimpod_controls_page(void)
     return 0;
 }
 
-/* Each sub-menu page opener lives in its own file (power_menu.c,
- * audio_folders_menu.c, visualizer_menu.c); declared in exported_menus.h. */
+/* About: Device Name (rename via the keyboard), Controls and Credits. */
+MENUITEM_FUNCTION(tp_about_name, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_DEVICE_NAME),
+                  trimpod_device_name_page, NULL, Icon_NOICON);
+MENUITEM_FUNCTION(tp_about_controls, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_CONTROLS),
+                  trimpod_controls_page, NULL, Icon_NOICON);
+MENUITEM_FUNCTION(tp_about_credits, MENU_SHOW_CHEVRON, ID2P(LANG_CREDITS),
+                  trimpod_credits_page, NULL, Icon_NOICON);
+MAKE_MENU(trimpod_about_menu, ID2P(LANG_TRIMPOD_ABOUT), NULL, Icon_Submenu_Entered,
+          &tp_about_name, &tp_about_controls, &tp_about_credits);
+static int trimpod_about_page(void)
+{
+    do_menu(&trimpod_about_menu, NULL, NULL, false);
+    return 0;
+}
 
-/* Settings list: nav rows (chevron) open sub-pages via do_menu. */
-MENUITEM_FUNCTION(tp_set_mainmenu, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_MAINMENU),
-                  trimpod_mainmenu_settings, NULL, Icon_NOICON);
+/* Each sub-menu page opener lives in its own file (interface_menu.c,
+ * audio_folders_menu.c, visualizer_menu.c, power_menu.c); declared in
+ * exported_menus.h. */
+
+/* Settings list: nav rows (chevron) open sub-pages via do_menu; Audio
+ * Settings is the sound settings' own menu (sound_menu.c). */
+MENUITEM_FUNCTION(tp_set_interface, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_INTERFACE),
+                  trimpod_interface_page, NULL, Icon_NOICON);
 MENUITEM_FUNCTION(tp_set_audio, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_LIBRARY),
                   trimpod_audio_folders_page, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(tp_set_viz, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_AUDIO_VISUALIZER),
+MENUITEM_FUNCTION(tp_audio_viz, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_AUDIO_VISUALIZER),
                   trimpod_av_page, NULL, Icon_NOICON);
 MENUITEM_FUNCTION(tp_set_power, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_DEVICE),
                   trimpod_power_page, NULL, Icon_NOICON);
-MENUITEM_FUNCTION(tp_set_controls, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_CONTROLS),
-                  trimpod_controls_page, NULL, Icon_NOICON);
 MENUITEM_FUNCTION(tp_set_about, MENU_SHOW_CHEVRON, ID2P(LANG_TRIMPOD_ABOUT),
                   trimpod_about_page, NULL, Icon_NOICON);
 MAKE_MENU(trimpod_settings_menu, ID2P(LANG_SETTINGS), NULL, Icon_Submenu_Entered,
-          &tp_set_mainmenu, &tp_set_audio, &tp_set_viz, &sound_settings, &tp_set_power,
-          &tp_set_controls, &tp_set_about);
+          &tp_set_interface, &tp_set_audio, &tp_audio_viz, &sound_settings,
+          &tp_set_power, &tp_set_about);
 int trimpod_settings_page(void)
 {
     do_menu(&trimpod_settings_menu, NULL, NULL, false);
