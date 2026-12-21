@@ -1,6 +1,6 @@
 {
   "name": "Trimpod Classic",
-  "version": "v1.1.3",
+  "version": "v1.1.4",
   "type": "TOOL",
   "description": "An iPod Classic-inspired, offline music player for the TrimUI Brick/Hammer with winamp-like visualizations.",
   "author": "tyrannotorus",
@@ -11,6 +11,7 @@
   ],
   "platforms": ["tg5040", "h700"],
   "changelog": {
+    "v1.1.4": "- Podcasts and audiobooks remember your place\n- Chapters in MP3, M4A, Ogg, Opus and FLAC files\n- Reorder the Main Menu, with Audio and Video groups\n- Bluetooth Play and Pause buttons work\n- Bluetooth icon while sound plays over Bluetooth\n- Resume Playback plays a paused song\n- Settings reorganized\n- Removed the EQ curve overlay\n- Fixed: list names cut short, volume when switching outputs",
     "v1.1.3": "- Allow blank device names",
     "v1.1.2": "- USB file transfer (MTP) on H700\n- Rename your device",
     "v1.1.1": "- USB-C headphones work on H700\n- Closing the lid locks the buttons and turns off the screen",
